@@ -1,0 +1,619 @@
+import pygame
+from typing import Optional
+from config.settings import (
+    SCREEN_WIDTH, SCREEN_HEIGHT, WHITE, BLACK, GRAY, DARK_GRAY, LIGHT_GRAY, GOLD, GameState
+)
+from game.scene_manager import Scene
+from game.player import Player
+from game.enemy import Enemy
+from game.level import Level
+from game.ui import HUD, Button
+from game.cutscene import CutsceneManager
+from data.database import Database
+
+class MainMenuScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        try:
+            self.title_font = pygame.font.Font(None, 72)
+            self.menu_font = pygame.font.Font(None, 48)
+        except:
+            self.title_font = pygame.font.SysFont('arial', 72)
+            self.menu_font = pygame.font.SysFont('arial', 48)
+        
+        center_x = SCREEN_WIDTH // 2
+        button_width = 250
+        button_height = 60
+        start_y = 350
+        button_spacing = 80
+        
+        self.start_button = Button(
+            center_x - button_width // 2, start_y,
+            button_width, button_height, "开始游戏",
+            callback=self.start_game
+        )
+        
+        self.continue_button = Button(
+            center_x - button_width // 2, start_y + button_spacing,
+            button_width, button_height, "继续游戏",
+            callback=self.continue_game
+        )
+        
+        self.exit_button = Button(
+            center_x - button_width // 2, start_y + button_spacing * 2,
+            button_width, button_height, "退出游戏",
+            callback=self.exit_game
+        )
+        
+        self.buttons = [self.start_button, self.continue_button, self.exit_button]
+    
+    def start_game(self):
+        self.next_scene = "cutscene"
+    
+    def continue_game(self):
+        self.next_scene = "game"
+    
+    def exit_game(self):
+        pygame.event.post(pygame.event.Event(pygame.QUIT))
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            for button in self.buttons:
+                button.handle_event(event, mouse_pos)
+    
+    def update(self, dt):
+        pass
+    
+    def draw(self, surface):
+        surface.fill((30, 30, 50))
+        
+        title_text = "冒险传说"
+        title_surface = self.title_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
+        surface.blit(title_surface, title_rect)
+        
+        subtitle_text = "剧情向2D横版冒险游戏"
+        subtitle_surface = self.menu_font.render(subtitle_text, True, GRAY)
+        subtitle_rect = subtitle_surface.get_rect(center=(SCREEN_WIDTH // 2, 280))
+        surface.blit(subtitle_surface, subtitle_rect)
+        
+        for button in self.buttons:
+            button.draw(surface)
+
+class GameScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        self.player = Player(100, 500, self.db)
+        
+        self.level = Level()
+        self.enemies = pygame.sprite.Group()
+        self._spawn_enemies()
+        
+        self.hud = HUD(self.player, SCREEN_WIDTH, SCREEN_HEIGHT)
+        
+        self.is_paused = False
+        self.is_victory = False
+        self.is_game_over = False
+        
+        self.damage_numbers = []
+        
+        self.selected_skill_index = 0
+    
+    def _spawn_enemies(self):
+        for i, spawn in enumerate(self.level.enemy_spawns):
+            enemy_data = self.level.get_enemy_data(i)
+            enemy = Enemy(spawn['x'], spawn['y'], enemy_data)
+            enemy.set_target(self.player)
+            self.enemies.add(enemy)
+    
+    def handle_events(self, events):
+        for event in events:
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.is_paused = not self.is_paused
+                    if self.is_paused:
+                        self.next_scene = "pause"
+                
+                if event.key == pygame.K_1:
+                    self._use_skill(0)
+                elif event.key == pygame.K_2:
+                    self._use_skill(1)
+                elif event.key == pygame.K_3:
+                    self._use_skill(2)
+                elif event.key == pygame.K_4:
+                    self._use_skill(3)
+                elif event.key == pygame.K_5:
+                    self._use_skill(4)
+    
+    def _use_skill(self, index: int):
+        if self.player.use_skill(index):
+            pass
+    
+    def update(self, dt):
+        if self.is_paused:
+            return
+        
+        keys = pygame.key.get_pressed()
+        self.player.handle_input(keys, self.level.platforms)
+        self.player.update(self.level.platforms, dt)
+        
+        self.level.update_camera(self.player)
+        
+        for enemy in self.enemies:
+            enemy.update(self.level.platforms, self.player)
+        
+        self._check_collisions()
+        self._check_attacks()
+        
+        self.hud.update()
+        
+        if self.player.current_hp <= 0:
+            self.is_game_over = True
+            self.next_scene = "game_over"
+        
+        if self.level.check_goal(self.player) and len(self.enemies) == 0:
+            self._complete_level()
+    
+    def _check_collisions(self):
+        for enemy in self.enemies:
+            if enemy.is_dead:
+                continue
+            
+            if self.player.rect.colliderect(enemy.rect):
+                if self.player.velocity_y > 0 and self.player.rect.bottom < enemy.rect.top + 20:
+                    enemy.apply_damage(self.player.attack_power, 5)
+                    self.player.velocity_y = -10
+                else:
+                    self.player.apply_damage(enemy.attack_power)
+    
+    def _check_attacks(self):
+        if self.player.is_attacking and self.player.attack_hitbox:
+            for enemy in self.enemies:
+                if enemy.is_dead:
+                    continue
+                
+                if self.player.attack_hitbox.colliderect(enemy.rect):
+                    damage = self.player.attack_power
+                    if hasattr(self.player, 'skill_damage') and self.player.skill_damage > 0:
+                        damage = self.player.skill_damage
+                        
+                        if hasattr(self.player, 'skill_type') and self.player.skill_type == 'heal':
+                            self.player.heal(abs(self.player.skill_damage))
+                            continue
+                    
+                    enemy.apply_damage(damage, 8)
+                    
+                    screen_x = enemy.rect.centerx - self.level.camera_x
+                    screen_y = enemy.rect.centery
+                    self.hud.add_damage_number(damage, screen_x, screen_y)
+                    
+                    if enemy.current_hp <= 0:
+                        self.player.add_exp(enemy.exp_reward)
+        
+        for enemy in self.enemies:
+            if enemy.is_dead:
+                continue
+            
+            if enemy.is_attacking and enemy.attack_hitbox:
+                if enemy.attack_hitbox.colliderect(self.player.rect):
+                    self.player.apply_damage(enemy.attack_power)
+                    screen_x = self.player.rect.centerx - self.level.camera_x
+                    screen_y = self.player.rect.centery
+                    self.hud.add_damage_number(enemy.attack_power, screen_x, screen_y)
+    
+    def _complete_level(self):
+        levels = self.db.get_levels()
+        current_level = levels[0] if levels else None
+        
+        if current_level:
+            self.db.complete_level(current_level['id'])
+        
+        self.player.add_exp(self.level.reward_exp)
+        self.player.save_state()
+        
+        self.is_victory = True
+        self.next_scene = "victory"
+    
+    def draw(self, surface):
+        surface.fill((50, 80, 120))
+        
+        self.level.draw(surface)
+        
+        for enemy in self.enemies:
+            enemy.draw(surface, self.level.camera_x)
+        
+        self.player.draw(surface, self.level.camera_x)
+        
+        self.hud.draw(surface)
+
+class PauseScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        
+        try:
+            self.title_font = pygame.font.Font(None, 64)
+        except:
+            self.title_font = pygame.font.SysFont('arial', 64)
+        
+        center_x = SCREEN_WIDTH // 2
+        button_width = 250
+        button_height = 60
+        start_y = 300
+        button_spacing = 80
+        
+        self.resume_button = Button(
+            center_x - button_width // 2, start_y,
+            button_width, button_height, "继续游戏",
+            callback=self.resume_game
+        )
+        
+        self.skill_button = Button(
+            center_x - button_width // 2, start_y + button_spacing,
+            button_width, button_height, "技能列表",
+            callback=self.show_skills
+        )
+        
+        self.menu_button = Button(
+            center_x - button_width // 2, start_y + button_spacing * 2,
+            button_width, button_height, "返回主菜单",
+            callback=self.return_to_menu
+        )
+        
+        self.buttons = [self.resume_button, self.skill_button, self.menu_button]
+    
+    def resume_game(self):
+        self.next_scene = "game"
+    
+    def show_skills(self):
+        self.next_scene = "skill_menu"
+    
+    def return_to_menu(self):
+        self.next_scene = "main_menu"
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            for button in self.buttons:
+                button.handle_event(event, mouse_pos)
+    
+    def update(self, dt):
+        pass
+    
+    def draw(self, surface):
+        overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        overlay.set_alpha(128)
+        overlay.fill(BLACK)
+        surface.blit(overlay, (0, 0))
+        
+        title_text = "游戏暂停"
+        title_surface = self.title_font.render(title_text, True, WHITE)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
+        surface.blit(title_surface, title_rect)
+        
+        for button in self.buttons:
+            button.draw(surface)
+
+class GameOverScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        
+        try:
+            self.title_font = pygame.font.Font(None, 72)
+            self.message_font = pygame.font.Font(None, 36)
+        except:
+            self.title_font = pygame.font.SysFont('arial', 72)
+            self.message_font = pygame.font.SysFont('arial', 36)
+        
+        center_x = SCREEN_WIDTH // 2
+        button_width = 250
+        button_height = 60
+        start_y = 400
+        button_spacing = 80
+        
+        self.retry_button = Button(
+            center_x - button_width // 2, start_y,
+            button_width, button_height, "重新开始",
+            callback=self.retry_game
+        )
+        
+        self.menu_button = Button(
+            center_x - button_width // 2, start_y + button_spacing,
+            button_width, button_height, "返回主菜单",
+            callback=self.return_to_menu
+        )
+        
+        self.buttons = [self.retry_button, self.menu_button]
+    
+    def retry_game(self):
+        self.next_scene = "game"
+    
+    def return_to_menu(self):
+        self.next_scene = "main_menu"
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            for button in self.buttons:
+                button.handle_event(event, mouse_pos)
+    
+    def update(self, dt):
+        pass
+    
+    def draw(self, surface):
+        surface.fill((20, 0, 0))
+        
+        title_text = "游戏结束"
+        title_surface = self.title_font.render(title_text, True, (255, 50, 50))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
+        surface.blit(title_surface, title_rect)
+        
+        message_text = "你倒下了...但冒险还未结束"
+        message_surface = self.message_font.render(message_text, True, GRAY)
+        message_rect = message_surface.get_rect(center=(SCREEN_WIDTH // 2, 300))
+        surface.blit(message_surface, message_rect)
+        
+        for button in self.buttons:
+            button.draw(surface)
+
+class VictoryScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        try:
+            self.title_font = pygame.font.Font(None, 72)
+            self.message_font = pygame.font.Font(None, 36)
+            self.reward_font = pygame.font.Font(None, 28)
+        except:
+            self.title_font = pygame.font.SysFont('arial', 72)
+            self.message_font = pygame.font.SysFont('arial', 36)
+            self.reward_font = pygame.font.SysFont('arial', 28)
+        
+        center_x = SCREEN_WIDTH // 2
+        button_width = 250
+        button_height = 60
+        start_y = 450
+        button_spacing = 80
+        
+        self.next_button = Button(
+            center_x - button_width // 2, start_y,
+            button_width, button_height, "下一关卡",
+            callback=self.next_level
+        )
+        
+        self.menu_button = Button(
+            center_x - button_width // 2, start_y + button_spacing,
+            button_width, button_height, "返回主菜单",
+            callback=self.return_to_menu
+        )
+        
+        self.buttons = [self.next_button, self.menu_button]
+        
+        self.reward_exp = 0
+        self.reward_gold = 0
+        self._load_rewards()
+    
+    def _load_rewards(self):
+        levels = self.db.get_levels()
+        if levels:
+            self.reward_exp = levels[0].get('reward_exp', 50)
+            self.reward_gold = levels[0].get('reward_gold', 20)
+    
+    def next_level(self):
+        chapters = self.db.get_chapters()
+        if chapters:
+            next_chapter = None
+            for i, ch in enumerate(chapters):
+                if ch.get('is_completed', False):
+                    if i + 1 < len(chapters):
+                        next_chapter = chapters[i + 1]
+                        break
+            
+            if next_chapter:
+                self.next_scene = "cutscene"
+            else:
+                self.next_scene = "main_menu"
+        else:
+            self.next_scene = "main_menu"
+    
+    def return_to_menu(self):
+        self.next_scene = "main_menu"
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            for button in self.buttons:
+                button.handle_event(event, mouse_pos)
+    
+    def update(self, dt):
+        pass
+    
+    def draw(self, surface):
+        surface.fill((20, 40, 20))
+        
+        title_text = "关卡完成!"
+        title_surface = self.title_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 150))
+        surface.blit(title_surface, title_rect)
+        
+        message_text = "恭喜你完成了这个关卡!"
+        message_surface = self.message_font.render(message_text, True, WHITE)
+        message_rect = message_surface.get_rect(center=(SCREEN_WIDTH // 2, 250))
+        surface.blit(message_surface, message_rect)
+        
+        exp_text = f"获得经验: +{self.reward_exp}"
+        exp_surface = self.reward_font.render(exp_text, True, (100, 255, 100))
+        exp_rect = exp_surface.get_rect(center=(SCREEN_WIDTH // 2, 320))
+        surface.blit(exp_surface, exp_rect)
+        
+        gold_text = f"获得金币: +{self.reward_gold}"
+        gold_surface = self.reward_font.render(gold_text, True, GOLD)
+        gold_rect = gold_surface.get_rect(center=(SCREEN_WIDTH // 2, 360))
+        surface.blit(gold_surface, gold_rect)
+        
+        for button in self.buttons:
+            button.draw(surface)
+
+class CutsceneScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        self.cutscene_manager = CutsceneManager(self.db)
+        
+        try:
+            self.font = pygame.font.Font(None, 24)
+        except:
+            self.font = pygame.font.SysFont('arial', 24)
+        
+        self.skip_button = Button(
+            SCREEN_WIDTH - 150, 20, 130, 40, "跳过",
+            callback=self.skip_cutscene
+        )
+    
+    def skip_cutscene(self):
+        self.cutscene_manager.skip()
+        self.next_scene = "game"
+    
+    def start(self):
+        chapters = self.db.get_chapters()
+        for chapter in chapters:
+            if chapter.get('is_unlocked', False) and not chapter.get('is_completed', False):
+                self.cutscene_manager.start_chapter(chapter['id'])
+                break
+        else:
+            if chapters:
+                self.cutscene_manager.start_chapter(chapters[0]['id'])
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.cutscene_manager.handle_event(event)
+            
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_s:
+                    self.skip_cutscene()
+            
+            self.skip_button.handle_event(event, mouse_pos)
+    
+    def update(self, dt):
+        self.cutscene_manager.update()
+        
+        if self.cutscene_manager.is_finished:
+            self.next_scene = "game"
+    
+    def draw(self, surface):
+        self.cutscene_manager.draw(surface, SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.skip_button.draw(surface)
+
+class SkillMenuScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        try:
+            self.title_font = pygame.font.Font(None, 48)
+            self.name_font = pygame.font.Font(None, 32)
+            self.desc_font = pygame.font.Font(None, 24)
+        except:
+            self.title_font = pygame.font.SysFont('arial', 48)
+            self.name_font = pygame.font.SysFont('arial', 32)
+            self.desc_font = pygame.font.SysFont('arial', 24)
+        
+        self.back_button = Button(
+            50, 50, 120, 40, "返回",
+            callback=self.go_back
+        )
+        
+        self.skills = []
+        self.player_level = 1
+        self._load_skills()
+        
+        self.selected_skill_index = 0
+    
+    def _load_skills(self):
+        self.skills = self.db.get_player_skills()
+        player = self.db.get_player()
+        if player:
+            self.player_level = player.get('level', 1)
+    
+    def go_back(self):
+        self.next_scene = "pause"
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.back_button.handle_event(event, mouse_pos)
+            
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.go_back()
+                elif event.key == pygame.K_UP:
+                    self.selected_skill_index = max(0, self.selected_skill_index - 1)
+                elif event.key == pygame.K_DOWN:
+                    self.selected_skill_index = min(len(self.skills) - 1, self.selected_skill_index + 1)
+    
+    def update(self, dt):
+        pass
+    
+    def draw(self, surface):
+        surface.fill((30, 30, 50))
+        
+        title_text = "技能列表"
+        title_surface = self.title_font.render(title_text, True, WHITE)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 80))
+        surface.blit(title_surface, title_rect)
+        
+        start_y = 150
+        item_height = 100
+        spacing = 20
+        
+        for i, skill in enumerate(self.skills):
+            y = start_y + i * (item_height + spacing)
+            
+            is_selected = i == self.selected_skill_index
+            is_unlocked = skill.get('is_unlocked', False)
+            unlock_level = skill.get('unlock_level', 1)
+            
+            if is_selected:
+                pygame.draw.rect(surface, (80, 80, 120), (100, y, SCREEN_WIDTH - 200, item_height))
+                pygame.draw.rect(surface, GOLD, (100, y, SCREEN_WIDTH - 200, item_height), 2)
+            elif not is_unlocked:
+                pygame.draw.rect(surface, (40, 40, 40), (100, y, SCREEN_WIDTH - 200, item_height))
+            else:
+                pygame.draw.rect(surface, (50, 50, 80), (100, y, SCREEN_WIDTH - 200, item_height))
+            
+            pygame.draw.rect(surface, WHITE, (100, y, SCREEN_WIDTH - 200, item_height), 1)
+            
+            name_text = skill.get('name', '未知技能')
+            if not is_unlocked:
+                name_text += f" (Lv.{unlock_level}解锁)"
+            
+            name_color = GRAY if not is_unlocked else WHITE
+            name_surface = self.name_font.render(name_text, True, name_color)
+            surface.blit(name_surface, (120, y + 15))
+            
+            if is_unlocked:
+                desc_text = skill.get('description', '')
+                desc_surface = self.desc_font.render(desc_text, True, GRAY)
+                surface.blit(desc_surface, (120, y + 50))
+                
+                damage = skill.get('damage', 0)
+                mp_cost = skill.get('mp_cost', 0)
+                cooldown = skill.get('cooldown', 0)
+                
+                stats_text = f"伤害: {damage} | 消耗MP: {mp_cost} | 冷却: {cooldown}秒"
+                stats_surface = self.desc_font.render(stats_text, True, (150, 200, 255))
+                surface.blit(stats_surface, (120, y + 75))
+        
+        self.back_button.draw(surface)
