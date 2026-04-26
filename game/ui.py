@@ -1,6 +1,7 @@
 import pygame
 from typing import Tuple, List, Optional
 from config.settings import WHITE, BLACK, RED, GREEN, BLUE, GRAY, GOLD
+from game.font_manager import font_manager
 
 class UIElement:
     def __init__(self, x: int, y: int, width: int, height: int):
@@ -26,10 +27,7 @@ class Button(UIElement):
         self.hovered = False
         self.pressed = False
         
-        try:
-            self.font = pygame.font.Font(None, font_size)
-        except:
-            self.font = pygame.font.SysFont('arial', font_size)
+        self.font = font_manager.get_font(font_size)
     
     def draw(self, surface):
         if not self.visible:
@@ -81,10 +79,7 @@ class HealthBar(UIElement):
         self.fill_color = fill_color
         self.target_value = current_value
         
-        try:
-            self.font = pygame.font.Font(None, 24)
-        except:
-            self.font = pygame.font.SysFont('arial', 24)
+        self.font = font_manager.get_font(24)
     
     def set_value(self, value: int, max_value: int = None):
         self.current_value = value
@@ -128,12 +123,8 @@ class SkillSlot(UIElement):
         self.is_locked = skill is None or not skill.get('is_unlocked', False)
         self.is_selected = False
         
-        try:
-            self.key_font = pygame.font.Font(None, 16)
-            self.name_font = pygame.font.Font(None, 14)
-        except:
-            self.key_font = pygame.font.SysFont('arial', 16)
-            self.name_font = pygame.font.SysFont('arial', 14)
+        self.key_font = font_manager.get_font(16)
+        self.name_font = font_manager.get_font(14)
     
     def update_skill(self, skill: dict, current_time: int = 0):
         self.skill = skill
@@ -199,14 +190,9 @@ class HUD:
         self.health_bar = HealthBar(20, 20, 250, 30, player.max_hp, player.current_hp)
         self.mana_bar = ManaBar(20, 55, 200, 20, player.max_mp, player.current_mp)
         
-        try:
-            self.font_large = pygame.font.Font(None, 36)
-            self.font_medium = pygame.font.Font(None, 28)
-            self.font_small = pygame.font.Font(None, 20)
-        except:
-            self.font_large = pygame.font.SysFont('arial', 36)
-            self.font_medium = pygame.font.SysFont('arial', 28)
-            self.font_small = pygame.font.SysFont('arial', 20)
+        self.font_large = font_manager.get_font(36)
+        self.font_medium = font_manager.get_font(28)
+        self.font_small = font_manager.get_font(20)
         
         self.skill_slots: List[SkillSlot] = []
         self._create_skill_slots()

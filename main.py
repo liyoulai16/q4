@@ -9,6 +9,7 @@ from config.settings import (
     ASSETS_DIR, IMAGES_DIR, SOUNDS_DIR, FONTS_DIR, LEVELS_DIR
 )
 from game.scene_manager import SceneManager
+from game.font_manager import font_manager
 from game.scenes import (
     MainMenuScene, GameScene, PauseScene, GameOverScene, 
     VictoryScene, CutsceneScene, SkillMenuScene
@@ -88,10 +89,7 @@ class Game:
         self.scene_manager.draw(self.screen)
         
         fps_text = f"FPS: {int(self.clock.get_fps())}"
-        try:
-            font = pygame.font.Font(None, 24)
-        except:
-            font = pygame.font.SysFont('arial', 24)
+        font = font_manager.get_font(24)
         fps_surface = font.render(fps_text, True, WHITE)
         self.screen.blit(fps_surface, (SCREEN_WIDTH - 80, 10))
         
