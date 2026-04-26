@@ -1,6 +1,6 @@
 import pygame
 from typing import Tuple, List, Optional
-from config.settings import WHITE, BLACK, RED, GREEN, BLUE, GRAY, GOLD
+from config.settings import WHITE, BLACK, RED, GREEN, BLUE, GRAY, DARK_GRAY, GOLD
 from game.font_manager import font_manager
 
 class UIElement:
