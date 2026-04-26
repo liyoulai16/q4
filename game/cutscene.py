@@ -52,13 +52,12 @@ class CutsceneManager:
         if not self.is_playing:
             return
         
-        if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_SPACE or event.key == pygame.K_RETURN:
-                if self.is_typing:
-                    self.displayed_text = self.dialogue_text
-                    self.is_typing = False
-                else:
-                    self._next_scene()
+        if event.type == pygame.KEYDOWN or event.type == pygame.MOUSEBUTTONDOWN:
+            if self.is_typing:
+                self.displayed_text = self.dialogue_text
+                self.is_typing = False
+            else:
+                self._next_scene()
     
     def update(self):
         if not self.is_playing:
