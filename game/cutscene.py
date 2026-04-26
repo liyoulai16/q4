@@ -1,6 +1,7 @@
 import pygame
 from typing import List, Dict, Any, Optional
 from config.settings import WHITE, BLACK, GRAY, DARK_GRAY
+from game.font_manager import font_manager
 from data.database import Database
 
 class CutsceneManager:
@@ -23,14 +24,9 @@ class CutsceneManager:
         self.background_image = None
         self.character_image = None
         
-        try:
-            self.font_large = pygame.font.Font(None, 48)
-            self.font_medium = pygame.font.Font(None, 32)
-            self.font_small = pygame.font.Font(None, 24)
-        except:
-            self.font_large = pygame.font.SysFont('arial', 48)
-            self.font_medium = pygame.font.SysFont('arial', 32)
-            self.font_small = pygame.font.SysFont('arial', 24)
+        self.font_large = font_manager.get_font(48)
+        self.font_medium = font_manager.get_font(32)
+        self.font_small = font_manager.get_font(24)
     
     def start_chapter(self, chapter_id: int = 1):
         self.current_chapter = chapter_id

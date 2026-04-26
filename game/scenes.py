@@ -9,6 +9,7 @@ from game.enemy import Enemy
 from game.level import Level
 from game.ui import HUD, Button
 from game.cutscene import CutsceneManager
+from game.font_manager import font_manager
 from data.database import Database
 
 class MainMenuScene(Scene):
@@ -16,12 +17,8 @@ class MainMenuScene(Scene):
         super().__init__(game)
         self.db = game.db
         
-        try:
-            self.title_font = pygame.font.Font(None, 72)
-            self.menu_font = pygame.font.Font(None, 48)
-        except:
-            self.title_font = pygame.font.SysFont('arial', 72)
-            self.menu_font = pygame.font.SysFont('arial', 48)
+        self.title_font = font_manager.get_font(72)
+        self.menu_font = font_manager.get_font(48)
         
         center_x = SCREEN_WIDTH // 2
         button_width = 250
@@ -236,10 +233,7 @@ class PauseScene(Scene):
     def __init__(self, game):
         super().__init__(game)
         
-        try:
-            self.title_font = pygame.font.Font(None, 64)
-        except:
-            self.title_font = pygame.font.SysFont('arial', 64)
+        self.title_font = font_manager.get_font(64)
         
         center_x = SCREEN_WIDTH // 2
         button_width = 250
@@ -304,12 +298,8 @@ class GameOverScene(Scene):
     def __init__(self, game):
         super().__init__(game)
         
-        try:
-            self.title_font = pygame.font.Font(None, 72)
-            self.message_font = pygame.font.Font(None, 36)
-        except:
-            self.title_font = pygame.font.SysFont('arial', 72)
-            self.message_font = pygame.font.SysFont('arial', 36)
+        self.title_font = font_manager.get_font(72)
+        self.message_font = font_manager.get_font(36)
         
         center_x = SCREEN_WIDTH // 2
         button_width = 250
@@ -368,14 +358,9 @@ class VictoryScene(Scene):
         super().__init__(game)
         self.db = game.db
         
-        try:
-            self.title_font = pygame.font.Font(None, 72)
-            self.message_font = pygame.font.Font(None, 36)
-            self.reward_font = pygame.font.Font(None, 28)
-        except:
-            self.title_font = pygame.font.SysFont('arial', 72)
-            self.message_font = pygame.font.SysFont('arial', 36)
-            self.reward_font = pygame.font.SysFont('arial', 28)
+        self.title_font = font_manager.get_font(72)
+        self.message_font = font_manager.get_font(36)
+        self.reward_font = font_manager.get_font(28)
         
         center_x = SCREEN_WIDTH // 2
         button_width = 250
@@ -469,10 +454,7 @@ class CutsceneScene(Scene):
         self.db = game.db
         self.cutscene_manager = CutsceneManager(self.db)
         
-        try:
-            self.font = pygame.font.Font(None, 24)
-        except:
-            self.font = pygame.font.SysFont('arial', 24)
+        self.font = font_manager.get_font(24)
         
         self.skip_button = Button(
             SCREEN_WIDTH - 150, 20, 130, 40, "跳过",
@@ -520,14 +502,9 @@ class SkillMenuScene(Scene):
         super().__init__(game)
         self.db = game.db
         
-        try:
-            self.title_font = pygame.font.Font(None, 48)
-            self.name_font = pygame.font.Font(None, 32)
-            self.desc_font = pygame.font.Font(None, 24)
-        except:
-            self.title_font = pygame.font.SysFont('arial', 48)
-            self.name_font = pygame.font.SysFont('arial', 32)
-            self.desc_font = pygame.font.SysFont('arial', 24)
+        self.title_font = font_manager.get_font(48)
+        self.name_font = font_manager.get_font(32)
+        self.desc_font = font_manager.get_font(24)
         
         self.back_button = Button(
             50, 50, 120, 40, "返回",
