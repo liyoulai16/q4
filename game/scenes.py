@@ -460,6 +460,8 @@ class CutsceneScene(Scene):
             SCREEN_WIDTH - 150, 20, 130, 40, "跳过",
             callback=self.skip_cutscene
         )
+        
+        self.start()
     
     def skip_cutscene(self):
         self.cutscene_manager.skip()
