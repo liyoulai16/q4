@@ -38,6 +38,18 @@ class CutsceneManager:
         if self.cutscenes:
             self._load_scene(self.cutscenes[0])
     
+    def start_specific_scenes(self, scenes: List[Dict[str, Any]]):
+        self.cutscenes = scenes
+        self.current_scene_index = 0
+        self.is_playing = True
+        self.is_finished = False
+        
+        if self.cutscenes:
+            self._load_scene(self.cutscenes[0])
+        else:
+            self.is_playing = False
+            self.is_finished = True
+    
     def _load_scene(self, scene_data: Dict[str, Any]):
         self.speaker_name = scene_data.get('speaker_name', '')
         self.dialogue_text = scene_data.get('dialogue_text', '')

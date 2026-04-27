@@ -95,7 +95,7 @@ class MainMenuScene(Scene):
         center_x = SCREEN_WIDTH // 2
         button_width = 250
         button_height = 60
-        start_y = 320
+        start_y = 350
         button_spacing = 80
         
         self.start_button = Button(
@@ -104,19 +104,13 @@ class MainMenuScene(Scene):
             callback=self.start_game
         )
         
-        self.level_select_button = Button(
-            center_x - button_width // 2, start_y + button_spacing,
-            button_width, button_height, "关卡选择",
-            callback=self.show_level_select
-        )
-        
         self.exit_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 2,
+            center_x - button_width // 2, start_y + button_spacing,
             button_width, button_height, "退出游戏",
             callback=self.exit_game
         )
         
-        self.buttons = [self.start_button, self.level_select_button, self.exit_button]
+        self.buttons = [self.start_button, self.exit_button]
         
         self.particles = []
         self._create_background_particles()
@@ -144,9 +138,6 @@ class MainMenuScene(Scene):
                 self.next_scene = "cutscene"
         else:
             self.next_scene = "cutscene"
-    
-    def show_level_select(self):
-        self.next_scene = "level_select"
     
     def exit_game(self):
         pygame.event.post(pygame.event.Event(pygame.QUIT))
@@ -819,6 +810,53 @@ class CutsceneScene(Scene):
         self.next_scene = "game"
     
     def start(self):
+        progress = self.db.get_game_progress()
+        current_level_id = None
+        if progress:
+            current_level_id = progress.get('current_level_id')
+        
+        if current_level_id:
+            levels = self.db.get_levels()
+            current_level = None
+            for level in levels:
+                if level['id'] == current_level_id:
+                    current_level = level
+                    break
+            
+            if current_level:
+                level_number = current_level.get('level_number', 1)
+                chapter_id = current_level.get('chapter_id', 1)
+                
+                cutscenes = self.db.get_cutscenes_by_chapter(chapter_id)
+                
+                level_cutscene_map = {
+                    1: (11, 14),
+                    2: (31, 36),
+                    3: (101, 107),
+                    4: (111, 116),
+                    5: (121, 126),
+                }
+                
+                if level_number in level_cutscene_map:
+                    start_order, end_order = level_cutscene_map[level_number]
+                    level_cutscenes = [
+                        cs for cs in cutscenes
+                        if start_order <= cs.get('scene_order', 0) <= end_order
+                    ]
+                    
+                    if level_cutscenes:
+                        self.cutscene_manager.start_specific_scenes(level_cutscenes)
+                        return
+                
+                if level_number == 1 and chapter_id == 1:
+                    intro_cutscenes = [
+                        cs for cs in cutscenes
+                        if 1 <= cs.get('scene_order', 0) <= 10
+                    ]
+                    if intro_cutscenes:
+                        self.cutscene_manager.start_specific_scenes(intro_cutscenes)
+                        return
+        
         chapters = self.db.get_chapters()
         for chapter in chapters:
             if chapter.get('is_unlocked', False) and not chapter.get('is_completed', False):
@@ -991,6 +1029,10 @@ class LevelSelectScene(Scene):
     
     def _init_map_layout(self):
         self.level_nodes = []
+        self.current_level_index = 0
+        self.fully_visible_index = 0
+        self.name_only_index = -1
+        self.question_mark_index = -1
         
         chapter_colors = {
             1: (200, 180, 140),
@@ -1044,6 +1086,24 @@ class LevelSelectScene(Scene):
             if node['is_completed'] and i + 1 < len(self.level_nodes):
                 next_node = self.level_nodes[i + 1]
                 next_node['is_unlocked'] = True
+        
+        last_completed_index = -1
+        current_unlocked_index = -1
+        
+        for i, node in enumerate(self.level_nodes):
+            if node['is_completed']:
+                last_completed_index = i
+            if node['is_unlocked'] and not node['is_completed'] and current_unlocked_index == -1:
+                current_unlocked_index = i
+        
+        if current_unlocked_index == -1:
+            current_unlocked_index = max(0, last_completed_index + 1)
+        
+        self.current_level_index = current_unlocked_index
+        
+        self.fully_visible_index = max(last_completed_index, current_unlocked_index)
+        self.name_only_index = current_unlocked_index + 1 if current_unlocked_index + 1 < len(self.level_nodes) else -1
+        self.question_mark_index = current_unlocked_index + 2 if current_unlocked_index + 2 < len(self.level_nodes) else -1
         
         for node in self.level_nodes:
             if node['is_unlocked']:
@@ -1146,7 +1206,7 @@ class LevelSelectScene(Scene):
         if progress:
             self.db.update_game_progress(1, current_level_id=level_node['level_id'])
         
-        self.next_scene = "game"
+        self.next_scene = "cutscene"
     
     def draw(self, surface):
         import math
@@ -1157,13 +1217,19 @@ class LevelSelectScene(Scene):
         
         self._draw_fog(surface)
         
-        for node in self.level_nodes:
-            self._draw_level_node(surface, node)
+        for i, node in enumerate(self.level_nodes):
+            if i <= self.question_mark_index or (self.question_mark_index == -1 and (node['is_unlocked'] or node['is_completed'])):
+                self._draw_level_node(surface, node, i)
         
         self._draw_particles(surface)
         
         if self.hovered_level:
-            self._draw_level_info(surface, self.hovered_level)
+            hovered_index = -1
+            for i, node in enumerate(self.level_nodes):
+                if node == self.hovered_level:
+                    hovered_index = i
+                    break
+            self._draw_level_info(surface, self.hovered_level, hovered_index)
         
         self._draw_map_controls(surface)
         
@@ -1294,39 +1360,61 @@ class LevelSelectScene(Scene):
     def _draw_fog(self, surface):
         fog_surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
         
-        max_completed_x = 0
-        for node in self.level_nodes:
-            if node['is_completed']:
-                max_completed_x = max(max_completed_x, node['x'])
+        fully_visible_x = 0
+        if self.question_mark_index >= 0 and self.question_mark_index < len(self.level_nodes):
+            fully_visible_x = self.level_nodes[self.question_mark_index]['x']
+        elif self.name_only_index >= 0 and self.name_only_index < len(self.level_nodes):
+            fully_visible_x = self.level_nodes[self.name_only_index]['x']
+        else:
+            for node in self.level_nodes:
+                if node['is_completed'] or node['is_unlocked']:
+                    fully_visible_x = max(fully_visible_x, node['x'])
         
-        for node in self.level_nodes:
+        for i, node in enumerate(self.level_nodes):
             screen_x = node['x'] - self.map_camera_x
             screen_y = node['y'] - self.map_camera_y
             
-            if not node['is_unlocked'] and not node['is_completed']:
-                for radius in range(80, 0, -10):
-                    alpha = int(200 * (1 - radius / 80.0))
-                    pygame.draw.circle(fog_surface, (20, 20, 30, alpha), (int(screen_x), int(screen_y)), radius)
+            if i > self.question_mark_index or (self.question_mark_index == -1 and not node['is_unlocked'] and not node['is_completed']):
+                for radius in range(100, 0, -10):
+                    alpha = int(230 * (1 - radius / 100.0))
+                    pygame.draw.circle(fog_surface, (15, 15, 25, alpha), (int(screen_x), int(screen_y)), radius)
         
         for x in range(0, SCREEN_WIDTH, 50):
             world_x = x + self.map_camera_x
-            if world_x > max_completed_x + 300:
-                fog_alpha = min(200, int((world_x - max_completed_x - 300) * 0.5))
-                pygame.draw.rect(fog_surface, (20, 20, 30, fog_alpha), (x, 0, 50, SCREEN_HEIGHT))
+            if self.question_mark_index >= 0 and self.question_mark_index < len(self.level_nodes):
+                threshold_x = self.level_nodes[self.question_mark_index]['x'] + 100
+                if world_x > threshold_x:
+                    fog_alpha = min(230, int((world_x - threshold_x) * 0.8))
+                    pygame.draw.rect(fog_surface, (15, 15, 25, fog_alpha), (x, 0, 50, SCREEN_HEIGHT))
+            else:
+                if not self.level_nodes:
+                    continue
+                max_unlocked_x = 0
+                for node in self.level_nodes:
+                    if node['is_completed'] or node['is_unlocked']:
+                        max_unlocked_x = max(max_unlocked_x, node['x'])
+                
+                if world_x > max_unlocked_x + 200:
+                    fog_alpha = min(230, int((world_x - max_unlocked_x - 200) * 0.8))
+                    pygame.draw.rect(fog_surface, (15, 15, 25, fog_alpha), (x, 0, 50, SCREEN_HEIGHT))
         
         surface.blit(fog_surface, (0, 0))
     
-    def _draw_level_node(self, surface, node):
+    def _draw_level_node(self, surface, node, index):
         import math
         
         screen_x = node['x'] - self.map_camera_x
         screen_y = node['y'] - self.map_camera_y
         
-        if not (0 <= screen_x <= SCREEN_WIDTH and 0 <= screen_y <= SCREEN_HEIGHT):
+        if not (-50 <= screen_x <= SCREEN_WIDTH + 50 and -50 <= screen_y <= SCREEN_HEIGHT + 50):
             return
         
         is_hovered = self.hovered_level == node
         radius = 35
+        
+        is_fully_visible = index <= self.fully_visible_index
+        is_name_only = index == self.name_only_index
+        is_question_mark = index == self.question_mark_index
         
         if node['is_completed']:
             glow_color = (100, 200, 100)
@@ -1334,9 +1422,14 @@ class LevelSelectScene(Scene):
         elif node['is_unlocked']:
             glow_color = (200, 180, 100)
             node_color = (150, 130, 50)
-        else:
+        elif is_name_only:
+            glow_color = (100, 120, 150)
+            node_color = (60, 80, 100)
+        elif is_question_mark:
             glow_color = (80, 80, 100)
             node_color = (50, 50, 70)
+        else:
+            return
         
         if is_hovered and node['is_unlocked']:
             pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.005)
@@ -1373,11 +1466,17 @@ class LevelSelectScene(Scene):
             text_rect = text_surface.get_rect(center=(screen_x, screen_y))
             surface.blit(text_surface, text_rect)
         
-        else:
-            lock_surface = pygame.Surface((40, 40), pygame.SRCALPHA)
-            pygame.draw.rect(lock_surface, (100, 100, 120), (10, 20, 20, 15))
-            pygame.draw.arc(lock_surface, (100, 100, 120), (10, 5, 20, 20), 0, math.pi, 3)
-            surface.blit(lock_surface, (screen_x - 20, screen_y - 20))
+        elif is_name_only:
+            level_text = "?"
+            text_surface = self.level_font.render(level_text, True, (200, 200, 220))
+            text_rect = text_surface.get_rect(center=(screen_x, screen_y))
+            surface.blit(text_surface, text_rect)
+        
+        elif is_question_mark:
+            level_text = "？"
+            text_surface = self.level_font.render(level_text, True, (150, 150, 170))
+            text_rect = text_surface.get_rect(center=(screen_x, screen_y))
+            surface.blit(text_surface, text_rect)
     
     def _draw_particles(self, surface):
         import math
@@ -1400,7 +1499,76 @@ class LevelSelectScene(Scene):
                     particle['size']
                 )
     
-    def _draw_level_info(self, surface, node):
+    def _draw_level_info(self, surface, node, index):
+        if index < 0:
+            return
+        
+        is_fully_visible = index <= self.fully_visible_index
+        is_name_only = index == self.name_only_index
+        is_question_mark = index == self.question_mark_index
+        
+        if not is_fully_visible and not is_name_only and not is_question_mark:
+            return
+        
+        if is_question_mark and not node['is_unlocked'] and not node['is_completed']:
+            info_width = 200
+            info_height = 100
+            
+            mouse_pos = pygame.mouse.get_pos()
+            info_x = mouse_pos[0] + 20
+            info_y = mouse_pos[1] + 20
+            
+            if info_x + info_width > SCREEN_WIDTH:
+                info_x = mouse_pos[0] - info_width - 20
+            if info_y + info_height > SCREEN_HEIGHT:
+                info_y = mouse_pos[1] - info_height - 20
+            
+            info_surface = pygame.Surface((info_width, info_height), pygame.SRCALPHA)
+            
+            pygame.draw.rect(info_surface, (30, 35, 45, 240), (0, 0, info_width, info_height))
+            pygame.draw.rect(info_surface, (80, 90, 110, 255), (0, 0, info_width, info_height), 2)
+            
+            name_surface = self.chapter_font.render("？？？", True, (150, 150, 170))
+            name_rect = name_surface.get_rect(center=(info_width // 2, info_height // 2 - 10))
+            info_surface.blit(name_surface, name_rect)
+            
+            hint_surface = self.info_font.render("继续冒险解锁", True, (100, 100, 120))
+            hint_rect = hint_surface.get_rect(center=(info_width // 2, info_height // 2 + 25))
+            info_surface.blit(hint_surface, hint_rect)
+            
+            surface.blit(info_surface, (info_x, info_y))
+            return
+        
+        if is_name_only and not node['is_unlocked'] and not node['is_completed']:
+            info_width = 280
+            info_height = 120
+            
+            mouse_pos = pygame.mouse.get_pos()
+            info_x = mouse_pos[0] + 20
+            info_y = mouse_pos[1] + 20
+            
+            if info_x + info_width > SCREEN_WIDTH:
+                info_x = mouse_pos[0] - info_width - 20
+            if info_y + info_height > SCREEN_HEIGHT:
+                info_y = mouse_pos[1] - info_height - 20
+            
+            info_surface = pygame.Surface((info_width, info_height), pygame.SRCALPHA)
+            
+            pygame.draw.rect(info_surface, (30, 35, 45, 240), (0, 0, info_width, info_height))
+            pygame.draw.rect(info_surface, (100, 120, 150, 255), (0, 0, info_width, info_height), 2)
+            
+            name_surface = self.chapter_font.render(node['name'], True, (200, 180, 150))
+            info_surface.blit(name_surface, (15, 15))
+            
+            desc_surface = self.info_font.render("完成当前关卡后解锁", True, (100, 100, 120))
+            info_surface.blit(desc_surface, (15, 55))
+            
+            hint_surface = self.info_font.render("详细信息待解锁", True, (80, 80, 100))
+            info_surface.blit(hint_surface, (15, 80))
+            
+            surface.blit(info_surface, (info_x, info_y))
+            return
+        
         info_width = 300
         info_height = 200
         

@@ -224,6 +224,46 @@ class Database:
             (1, 8, "dialog", "艾尔文", "mentor", "你必须重新觉醒星辰之力，找到失落的守护者遗产，最终封印虚空裂隙。", "village_house", None, None, 9, None),
             (1, 9, "dialog", "村长", "elder", "村子已经被黑暗力量盯上了。快去训练场，艾尔文会教你基本的战斗技巧。", "village_house", None, None, 10, None),
             (1, 10, "dialog", "莱恩", "hero", "我明白了！我会继承守护者的意志！", "village_house", None, None, None, None),
+            
+            (1, 11, "dialog", "艾尔文", "mentor", "莱恩，在正式开始冒险之前，你需要掌握基本的战斗技巧。", "village_training", None, None, 12, None),
+            (1, 12, "dialog", "艾尔文", "mentor", "我会召唤一些训练用的木人桩，你需要学会如何攻击和躲避。", "village_training", None, None, 13, None),
+            (1, 13, "dialog", "莱恩", "hero", "是，艾尔文老师！我会全力以赴的！", "village_training", None, None, 14, None),
+            (1, 14, "dialog", "艾尔文", "mentor", "很好。记住，守护者的力量不仅仅是战斗技巧，更重要的是保护他人的意志。", "village_training", None, None, None, None),
+            
+            (1, 21, "dialog", "艾尔文", "mentor", "莱恩，做得不错！你已经掌握了基本的战斗技巧。", "village_training", None, None, 22, None),
+            (1, 22, "dialog", "莱恩", "hero", "谢谢您的指导，艾尔文老师！", "village_training", None, None, 23, None),
+            (1, 23, "dialog", "艾尔文", "mentor", "现在，我们需要去村庄外围看看。我感应到有黑暗力量正在逼近。", "village_training", None, None, 24, None),
+            (1, 24, "dialog", "莱恩", "hero", "什么？难道是魔物要入侵村子了？", "village_training", None, None, 25, None),
+            (1, 25, "dialog", "艾尔文", "mentor", "恐怕是的。虚空裂隙的力量正在增强，魔物们变得更加活跃。", "village_training", None, None, None, None),
+            
+            (1, 31, "dialog", "艾尔文", "mentor", "看那里！村庄外围已经出现了魔物！", "village_outskirts", None, None, 32, None),
+            (1, 32, "dialog", "莱恩", "hero", "这些是什么怪物？看起来很可怕...", "village_outskirts", None, None, 33, None),
+            (1, 33, "dialog", "艾尔文", "mentor", "它们是被虚空力量腐化的生物。如果不阻止它们，整个村庄都会被吞噬。", "village_outskirts", None, None, 34, None),
+            (1, 34, "dialog", "莱恩", "hero", "那我们应该怎么办？", "village_outskirts", None, None, 35, None),
+            (1, 35, "dialog", "艾尔文", "mentor", "我们必须击退它们。莱恩，这是你作为守护者的第一次真正战斗。", "village_outskirts", None, None, 36, None),
+            (1, 36, "dialog", "莱恩", "hero", "我...我准备好了！", "village_outskirts", None, None, None, None),
+            
+            (2, 101, "dialog", "艾尔文", "mentor", "干得漂亮，莱恩！你成功击退了入侵村庄的魔物。", "village_outskirts", None, None, 102, None),
+            (2, 102, "dialog", "莱恩", "hero", "呼...刚才真是紧张。但我做到了！", "village_outskirts", None, None, 103, None),
+            (2, 103, "dialog", "艾尔文", "mentor", "这些魔物是从幽暗森林方向来的。我们需要去那里调查黑暗力量的来源。", "village_outskirts", None, None, 104, None),
+            (2, 104, "dialog", "莱恩", "hero", "幽暗森林？听说那里是一个充满危险的地方...", "village_outskirts", None, None, 105, None),
+            (2, 105, "dialog", "艾尔文", "mentor", "确实如此。但作为守护者，我们必须面对危险。", "forest_entrance", None, None, 106, None),
+            (2, 106, "dialog", "艾尔文", "mentor", "这里就是幽暗森林的入口。你准备好了吗？", "forest_entrance", None, None, 107, None),
+            (2, 107, "dialog", "莱恩", "hero", "我准备好了！不管有什么危险，我都会勇敢面对！", "forest_entrance", None, None, None, None),
+            
+            (2, 111, "dialog", "艾尔文", "mentor", "我们已经进入了幽暗森林深处。这里的气氛越来越诡异了。", "misty_path", None, None, 112, None),
+            (2, 112, "dialog", "莱恩", "hero", "艾尔文老师，我感觉...有什么东西在盯着我们看。", "misty_path", None, None, 113, None),
+            (2, 113, "dialog", "艾尔文", "mentor", "你的直觉很敏锐，莱恩。这森林里确实有什么存在...", "misty_path", None, None, 114, None),
+            (2, 114, "dialog", "???", "mystery", "嘻嘻嘻...又有美味的猎物送上门来了...", "misty_path", None, None, 115, None),
+            (2, 115, "dialog", "莱恩", "hero", "什么人？！出来！", "misty_path", None, None, 116, None),
+            (2, 116, "dialog", "艾尔文", "mentor", "小心，莱恩！这是森林的魔物！", "misty_path", None, None, None, None),
+            
+            (2, 121, "dialog", "艾尔文", "mentor", "继续前进，莱恩。我们正在接近森林的核心区域。", "ancient_tree", None, None, 122, None),
+            (2, 122, "dialog", "莱恩", "hero", "艾尔文老师，你看那边！那棵树...好大！", "ancient_tree", None, None, 123, None),
+            (2, 123, "dialog", "艾尔文", "mentor", "那是古树圣地。据说，三百年前，守护者们曾在这里与黑暗力量战斗过。", "ancient_tree", None, None, 124, None),
+            (2, 124, "dialog", "森林守护者", "forest_guardian", "入侵者...离开这片圣地...", "ancient_tree", None, None, 125, None),
+            (2, 125, "dialog", "艾尔文", "mentor", "不好！是森林守护者！它被虚空力量腐化了！", "ancient_tree", None, None, 126, None),
+            (2, 126, "dialog", "森林守护者", "forest_guardian", "毁灭...一切...", "ancient_tree", None, None, None, None),
         ]
         cursor.executemany('''
             INSERT INTO cutscenes (chapter_id, scene_order, scene_type, speaker_name, speaker_icon, dialogue_text, background_image, character_image, animation_type, next_scene_id, trigger_condition)
