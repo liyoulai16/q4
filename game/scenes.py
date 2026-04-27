@@ -571,7 +571,7 @@ class GameScene(Scene):
         if not self.show_proceed_hint:
             return
         
-        alpha = 180 + int(75 * (0.5 + 0.5 * pygame.math.sin(pygame.time.get_ticks() * 0.005)))
+        alpha = 180 + int(75 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.005)))
         
         hint_font = font_manager.get_font(36)
         hint_text = "所有敌人已清除！前往目标点继续前进 →"
