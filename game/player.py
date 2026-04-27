@@ -3,6 +3,10 @@ from typing import List, Optional, Dict, Any
 from config.settings import PLAYER_SPEED, PLAYER_JUMP_FORCE, GRAVITY, SCREEN_HEIGHT
 from data.database import Database
 from game.sprite_manager import sprite_manager
+from game.items import (
+    Inventory, InventoryItem, EquipmentManager, 
+    Storage, Consumable, Equipment, create_item
+)
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, x: int, y: int, db: Database):
@@ -29,15 +33,22 @@ class Player(pygame.sprite.Sprite):
         self.attack_duration = 15
         self.attack_hitbox = None
         
-        self.max_hp = self.data['max_hp']
+        self._base_max_hp = self.data['max_hp']
+        self._base_max_mp = self.data['max_mp']
+        self._base_attack = self.data['attack']
+        self._base_defense = self.data['defense']
+        self._base_speed = self.data['speed']
+        
         self.current_hp = self.data['current_hp']
-        self.max_mp = self.data['max_mp']
         self.current_mp = self.data['current_mp']
         self.level = self.data['level']
         self.exp = self.data['exp']
-        self.attack_power = self.data['attack']
-        self.defense = self.data['defense']
-        self.speed = self.data['speed']
+        
+        self.inventory = Inventory(db)
+        self.equipment_manager = EquipmentManager(db)
+        self.storage = Storage(db)
+        
+        self._update_stats_from_equipment()
         
         self.is_invincible = False
         self.invincible_timer = 0
@@ -59,6 +70,49 @@ class Player(pygame.sprite.Sprite):
                 'level': 1, 'exp': 0,
                 'attack': 10, 'defense': 5, 'speed': 5
             }
+    
+    def _update_stats_from_equipment(self):
+        if not hasattr(self, 'equipment_manager'):
+            return
+        
+        stats = self.equipment_manager.get_total_stats()
+        
+        self.max_hp = self._base_max_hp + stats['hp']
+        self.max_mp = self._base_max_mp + stats['mp']
+        self.attack_power = self._base_attack + stats['attack']
+        self.defense = self._base_defense + stats['defense']
+        self.speed = self._base_speed + stats['speed']
+        self.critical_bonus = stats.get('critical', 0.0)
+    
+    def refresh_equipment_stats(self):
+        self.equipment_manager._load_from_db()
+        self._update_stats_from_equipment()
+    
+    def equip_item(self, inventory_id: int) -> Dict[str, Any]:
+        result = self.equipment_manager.equip(inventory_id, self.level)
+        if result.get('success', False):
+            self._update_stats_from_equipment()
+        return result
+    
+    def unequip_item(self, slot_type: str) -> Dict[str, Any]:
+        result = self.equipment_manager.unequip(slot_type)
+        if result.get('success', False):
+            self._update_stats_from_equipment()
+        return result
+    
+    def use_consumable(self, inv_item: InventoryItem, in_battle: bool = False) -> Dict[str, Any]:
+        if not isinstance(inv_item.item, Consumable):
+            return {'success': False, 'message': '该物品不是消耗品'}
+        
+        if not inv_item.item.can_use(in_battle):
+            return {'success': False, 'message': '无法在此时使用该物品'}
+        
+        result = inv_item.item.use(self)
+        
+        if result.get('success', False):
+            self.inventory.remove_item(inv_item.inventory_id, 1)
+        
+        return result
     
     def load_skills(self):
         self.skills = self.db.get_player_skills()
@@ -150,15 +204,18 @@ class Player(pygame.sprite.Sprite):
         result = self.db.add_exp(1, amount)
         if result['leveled_up']:
             self.load_player_data()
-            self.max_hp = self.data['max_hp']
+            self._base_max_hp = self.data['max_hp']
+            self._base_max_mp = self.data['max_mp']
+            self._base_attack = self.data['attack']
+            self._base_defense = self.data['defense']
+            self._base_speed = self.data['speed']
+            
             self.current_hp = self.data['current_hp']
-            self.max_mp = self.data['max_mp']
             self.current_mp = self.data['current_mp']
             self.level = self.data['level']
             self.exp = self.data['exp']
-            self.attack_power = self.data['attack']
-            self.defense = self.data['defense']
-            self.speed = self.data['speed']
+            
+            self._update_stats_from_equipment()
             
             self.load_skills()
             

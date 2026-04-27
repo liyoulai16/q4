@@ -38,3 +38,5 @@ class GameState:
     VICTORY = "victory"
     CUTSCENE = "cutscene"
     SKILL_MENU = "skill_menu"
+    INVENTORY = "inventory"
+    STORAGE = "storage"
