@@ -2,6 +2,7 @@ import pygame
 import random
 from typing import Dict, Any
 from config.settings import GRAVITY, SCREEN_HEIGHT
+from game.sprite_manager import sprite_manager
 
 class Enemy(pygame.sprite.Sprite):
     def __init__(self, x: int, y: int, enemy_data: Dict[str, Any] = None):
@@ -19,8 +20,10 @@ class Enemy(pygame.sprite.Sprite):
             'ai_type': 'basic'
         }
         
-        self.image = pygame.Surface((40, 60))
-        self.image.fill((200, 50, 50))
+        self.width = 40
+        self.height = 60
+        self.character_type = "enemy_basic" if self.data.get('name') == '小兵' else "enemy_strong"
+        self.image = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
         self.rect = self.image.get_rect()
         self.rect.x = x
         self.rect.y = y
@@ -185,25 +188,39 @@ class Enemy(pygame.sprite.Sprite):
     def draw(self, surface, camera_x=0):
         if self.is_dead:
             alpha = int(255 * (self.death_timer / self.death_duration))
-            temp_surface = self.image.copy()
+            temp_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+            sprite_manager.draw_character(
+                temp_surface,
+                0, 0,
+                self.width, self.height,
+                (200, 50, 50),
+                self.facing_right,
+                self.is_attacking,
+                self.is_hurt,
+                False,
+                self.attack_frame,
+                self.character_type
+            )
             temp_surface.set_alpha(alpha)
             surface.blit(temp_surface, (self.rect.x - camera_x, self.rect.y))
             return
         
-        if self.is_hurt:
-            temp_surface = self.image.copy()
-            temp_surface.fill((255, 100, 100), special_flags=pygame.BLEND_MULT)
-            surface.blit(temp_surface, (self.rect.x - camera_x, self.rect.y))
-        else:
-            surface.blit(self.image, (self.rect.x - camera_x, self.rect.y))
+        sprite_manager.draw_character(
+            surface,
+            self.rect.x - camera_x,
+            self.rect.y,
+            self.width,
+            self.height,
+            (200, 50, 50),
+            self.facing_right,
+            self.is_attacking,
+            self.is_hurt,
+            False,
+            self.attack_frame,
+            self.character_type
+        )
         
         self.draw_health_bar(surface, camera_x)
-        
-        if self.is_attacking and self.attack_hitbox:
-            attack_surface = pygame.Surface((self.attack_hitbox.width, self.attack_hitbox.height))
-            attack_surface.set_alpha(100)
-            attack_surface.fill((255, 0, 0))
-            surface.blit(attack_surface, (self.attack_hitbox.x - camera_x, self.attack_hitbox.y))
     
     def draw_health_bar(self, surface, camera_x):
         bar_width = 40

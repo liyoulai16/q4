@@ -2,6 +2,7 @@ import pygame
 from typing import List, Optional, Dict, Any
 from config.settings import PLAYER_SPEED, PLAYER_JUMP_FORCE, GRAVITY, SCREEN_HEIGHT
 from data.database import Database
+from game.sprite_manager import sprite_manager
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, x: int, y: int, db: Database):
@@ -9,8 +10,9 @@ class Player(pygame.sprite.Sprite):
         self.db = db
         self.load_player_data()
         
-        self.image = pygame.Surface((50, 80))
-        self.image.fill((0, 150, 255))
+        self.width = 50
+        self.height = 80
+        self.image = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
         self.rect = self.image.get_rect()
         self.rect.x = x
         self.rect.y = y
@@ -213,13 +215,20 @@ class Player(pygame.sprite.Sprite):
         if self.is_invincible and self.invincible_timer % 10 < 5:
             pass
         else:
-            surface.blit(self.image, (self.rect.x - camera_x, self.rect.y))
-        
-        if self.is_attacking and self.attack_hitbox:
-            attack_surface = pygame.Surface((self.attack_hitbox.width, self.attack_hitbox.height))
-            attack_surface.set_alpha(100)
-            attack_surface.fill((255, 200, 0))
-            surface.blit(attack_surface, (self.attack_hitbox.x - camera_x, self.attack_hitbox.y))
+            sprite_manager.draw_character(
+                surface,
+                self.rect.x - camera_x,
+                self.rect.y,
+                self.width,
+                self.height,
+                (0, 150, 255),
+                self.facing_right,
+                self.is_attacking,
+                self.is_invincible and self.invincible_timer % 10 >= 5,
+                self.is_jumping,
+                self.attack_frame,
+                "player"
+            )
     
     def save_state(self):
         self.db.update_player(
