@@ -90,23 +90,24 @@ class MainMenuScene(Scene):
         
         self.title_font = font_manager.get_font(72)
         self.menu_font = font_manager.get_font(48)
+        self.info_font = font_manager.get_font(24)
         
         center_x = SCREEN_WIDTH // 2
         button_width = 250
         button_height = 60
-        start_y = 350
+        start_y = 320
         button_spacing = 80
         
         self.start_button = Button(
             center_x - button_width // 2, start_y,
-            button_width, button_height, "开始游戏",
+            button_width, button_height, "开始冒险",
             callback=self.start_game
         )
         
-        self.continue_button = Button(
+        self.level_select_button = Button(
             center_x - button_width // 2, start_y + button_spacing,
-            button_width, button_height, "继续游戏",
-            callback=self.continue_game
+            button_width, button_height, "关卡选择",
+            callback=self.show_level_select
         )
         
         self.exit_button = Button(
@@ -115,13 +116,37 @@ class MainMenuScene(Scene):
             callback=self.exit_game
         )
         
-        self.buttons = [self.start_button, self.continue_button, self.exit_button]
+        self.buttons = [self.start_button, self.level_select_button, self.exit_button]
+        
+        self.particles = []
+        self._create_background_particles()
+    
+    def _create_background_particles(self):
+        import random
+        self.particles = []
+        for _ in range(30):
+            self.particles.append({
+                'x': random.randint(0, SCREEN_WIDTH),
+                'y': random.randint(0, SCREEN_HEIGHT),
+                'size': random.randint(2, 6),
+                'alpha': random.randint(30, 100),
+                'speed': random.uniform(0.2, 0.8),
+                'offset': random.uniform(0, 3.14 * 2),
+            })
     
     def start_game(self):
-        self.next_scene = "cutscene"
+        progress = self.db.get_game_progress()
+        if progress:
+            current_level_id = progress.get('current_level_id')
+            if current_level_id:
+                self.next_scene = "level_select"
+            else:
+                self.next_scene = "cutscene"
+        else:
+            self.next_scene = "cutscene"
     
-    def continue_game(self):
-        self.next_scene = "game"
+    def show_level_select(self):
+        self.next_scene = "level_select"
     
     def exit_game(self):
         pygame.event.post(pygame.event.Event(pygame.QUIT))
@@ -134,20 +159,63 @@ class MainMenuScene(Scene):
                 button.handle_event(event, mouse_pos)
     
     def update(self, dt):
-        pass
+        import math
+        
+        for particle in self.particles:
+            particle['y'] -= particle['speed']
+            particle['alpha'] = 30 + int(70 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.002 + particle['offset'])))
+            
+            if particle['y'] < -10:
+                import random
+                particle['y'] = SCREEN_HEIGHT + 10
+                particle['x'] = random.randint(0, SCREEN_WIDTH)
     
     def draw(self, surface):
-        surface.fill((30, 30, 50))
+        import math
         
-        title_text = "冒险传说"
+        for y in range(SCREEN_HEIGHT):
+            ratio = y / SCREEN_HEIGHT
+            r = int(20 + 15 * ratio)
+            g = int(25 + 20 * ratio)
+            b = int(40 + 30 * ratio)
+            pygame.draw.line(surface, (r, g, b), (0, y), (SCREEN_WIDTH, y))
+        
+        for particle in self.particles:
+            particle_color = (
+                180 + int(75 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.003 + particle['offset']))),
+                180 + int(75 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.002 + particle['offset'] + 1))),
+                220,
+            )
+            
+            pygame.draw.circle(
+                surface,
+                (*particle_color, particle['alpha']),
+                (int(particle['x']), int(particle['y'])),
+                particle['size']
+            )
+        
+        title_text = "星陨大陆"
         title_surface = self.title_font.render(title_text, True, GOLD)
-        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 150))
+        
+        title_glow = pygame.Surface((title_rect.width + 40, title_rect.height + 40), pygame.SRCALPHA)
+        for r in range(30, 0, -2):
+            alpha = int(50 * (1 - r / 30))
+            pygame.draw.circle(title_glow, (255, 215, 0, alpha), 
+                              (title_rect.width // 2 + 20, title_rect.height // 2 + 20), r)
+        surface.blit(title_glow, (title_rect.x - 20, title_rect.y - 20))
+        
         surface.blit(title_surface, title_rect)
         
-        subtitle_text = "剧情向2D横版冒险游戏"
-        subtitle_surface = self.menu_font.render(subtitle_text, True, GRAY)
-        subtitle_rect = subtitle_surface.get_rect(center=(SCREEN_WIDTH // 2, 280))
+        subtitle_text = "破碎的希望"
+        subtitle_surface = self.menu_font.render(subtitle_text, True, (200, 180, 150))
+        subtitle_rect = subtitle_surface.get_rect(center=(SCREEN_WIDTH // 2, 230))
         surface.blit(subtitle_surface, subtitle_rect)
+        
+        tagline_text = "星辰王国的传说，等待你来书写..."
+        tagline_surface = self.info_font.render(tagline_text, True, (150, 150, 180))
+        tagline_rect = tagline_surface.get_rect(center=(SCREEN_WIDTH // 2, 280))
+        surface.blit(tagline_surface, tagline_rect)
         
         for button in self.buttons:
             button.draw(surface)
@@ -560,49 +628,88 @@ class VictoryScene(Scene):
         start_y = 450
         button_spacing = 80
         
-        self.next_button = Button(
+        self.continue_button = Button(
             center_x - button_width // 2, start_y,
-            button_width, button_height, "下一关卡",
-            callback=self.next_level
+            button_width, button_height, "继续冒险",
+            callback=self.continue_adventure
         )
         
-        self.menu_button = Button(
+        self.map_button = Button(
             center_x - button_width // 2, start_y + button_spacing,
-            button_width, button_height, "返回主菜单",
-            callback=self.return_to_menu
+            button_width, button_height, "查看地图",
+            callback=self.show_map
         )
         
-        self.buttons = [self.next_button, self.menu_button]
+        self.buttons = [self.continue_button, self.map_button]
         
         self.reward_exp = 0
         self.reward_gold = 0
+        self.completed_level_name = ""
         self._load_rewards()
+        
+        self.particles = []
+        self._create_victory_particles()
+    
+    def _create_victory_particles(self):
+        import random
+        self.particles = []
+        for _ in range(40):
+            self.particles.append({
+                'x': random.randint(100, SCREEN_WIDTH - 100),
+                'y': random.randint(0, SCREEN_HEIGHT // 2),
+                'size': random.randint(3, 8),
+                'alpha': random.randint(50, 150),
+                'speed_y': random.uniform(1, 3),
+                'speed_x': random.uniform(-0.5, 0.5),
+                'offset': random.uniform(0, 3.14 * 2),
+            })
     
     def _load_rewards(self):
-        levels = self.db.get_levels()
-        if levels:
-            self.reward_exp = levels[0].get('reward_exp', 50)
-            self.reward_gold = levels[0].get('reward_gold', 20)
-    
-    def next_level(self):
-        chapters = self.db.get_chapters()
-        if chapters:
-            next_chapter = None
-            for i, ch in enumerate(chapters):
-                if ch.get('is_completed', False):
-                    if i + 1 < len(chapters):
-                        next_chapter = chapters[i + 1]
+        progress = self.db.get_game_progress()
+        if progress:
+            current_level_id = progress.get('current_level_id')
+            if current_level_id:
+                levels = self.db.get_levels()
+                for level in levels:
+                    if level['id'] == current_level_id:
+                        self.reward_exp = level.get('reward_exp', 50)
+                        self.reward_gold = level.get('reward_gold', 20)
+                        self.completed_level_name = level.get('name', '')
                         break
-            
-            if next_chapter:
-                self.next_scene = "cutscene"
+        
+        if self.reward_exp == 0:
+            levels = self.db.get_levels()
+            if levels:
+                self.reward_exp = levels[0].get('reward_exp', 50)
+                self.reward_gold = levels[0].get('reward_gold', 20)
+    
+    def continue_adventure(self):
+        levels = self.db.get_levels()
+        current_unlocked_index = 0
+        
+        for i, level in enumerate(levels):
+            if level.get('is_unlocked', False) and not level.get('is_completed', False):
+                current_unlocked_index = i
+                break
+        
+        if current_unlocked_index < len(levels):
+            next_level = levels[current_unlocked_index]
+            if next_level.get('is_unlocked', False):
+                progress = self.db.get_game_progress()
+                if progress:
+                    self.db.update_game_progress(1, current_level_id=next_level['id'])
+                
+                if next_level.get('level_number') == 1 or next_level.get('level_number') % 5 == 1:
+                    self.next_scene = "cutscene"
+                else:
+                    self.next_scene = "game"
             else:
-                self.next_scene = "main_menu"
+                self.next_scene = "level_select"
         else:
             self.next_scene = "main_menu"
     
-    def return_to_menu(self):
-        self.next_scene = "main_menu"
+    def show_map(self):
+        self.next_scene = "level_select"
     
     def handle_events(self, events):
         mouse_pos = pygame.mouse.get_pos()
@@ -612,29 +719,81 @@ class VictoryScene(Scene):
                 button.handle_event(event, mouse_pos)
     
     def update(self, dt):
-        pass
+        import math
+        import random
+        
+        for particle in self.particles:
+            particle['y'] += particle['speed_y']
+            particle['x'] += particle['speed_x']
+            particle['speed_x'] *= 0.99
+            particle['speed_y'] += 0.05
+            particle['alpha'] = max(0, particle['alpha'] - 0.5)
+            
+            if particle['y'] > SCREEN_HEIGHT + 10 or particle['alpha'] <= 0:
+                particle['x'] = random.randint(100, SCREEN_WIDTH - 100)
+                particle['y'] = random.randint(-20, 0)
+                particle['size'] = random.randint(3, 8)
+                particle['alpha'] = random.randint(50, 150)
+                particle['speed_y'] = random.uniform(1, 3)
+                particle['speed_x'] = random.uniform(-0.5, 0.5)
     
     def draw(self, surface):
-        surface.fill((20, 40, 20))
+        import math
+        
+        for y in range(SCREEN_HEIGHT):
+            ratio = y / SCREEN_HEIGHT
+            r = int(20 + 20 * ratio)
+            g = int(40 + 30 * ratio)
+            b = int(20 + 15 * ratio)
+            pygame.draw.line(surface, (r, g, b), (0, y), (SCREEN_WIDTH, y))
+        
+        for particle in self.particles:
+            particle_color = (
+                200 + int(55 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.003 + particle['offset']))),
+                255,
+                100 + int(55 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.002 + particle['offset']))),
+            )
+            
+            if particle['alpha'] > 0:
+                pygame.draw.circle(
+                    surface,
+                    (*particle_color, particle['alpha']),
+                    (int(particle['x']), int(particle['y'])),
+                    particle['size']
+                )
         
         title_text = "关卡完成!"
         title_surface = self.title_font.render(title_text, True, GOLD)
         title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 150))
+        
+        title_glow = pygame.Surface((title_rect.width + 60, title_rect.height + 60), pygame.SRCALPHA)
+        for r in range(40, 0, -2):
+            alpha = int(60 * (1 - r / 40))
+            pygame.draw.circle(title_glow, (255, 215, 0, alpha), 
+                              (title_rect.width // 2 + 30, title_rect.height // 2 + 30), r)
+        surface.blit(title_glow, (title_rect.x - 30, title_rect.y - 30))
+        
         surface.blit(title_surface, title_rect)
+        
+        if self.completed_level_name:
+            level_text = f"{self.completed_level_name}"
+            level_surface = self.message_font.render(level_text, True, (200, 180, 150))
+            level_rect = level_surface.get_rect(center=(SCREEN_WIDTH // 2, 220))
+            surface.blit(level_surface, level_rect)
         
         message_text = "恭喜你完成了这个关卡!"
         message_surface = self.message_font.render(message_text, True, WHITE)
-        message_rect = message_surface.get_rect(center=(SCREEN_WIDTH // 2, 250))
+        message_rect = message_surface.get_rect(center=(SCREEN_WIDTH // 2, 280))
         surface.blit(message_surface, message_rect)
         
         exp_text = f"获得经验: +{self.reward_exp}"
         exp_surface = self.reward_font.render(exp_text, True, (100, 255, 100))
-        exp_rect = exp_surface.get_rect(center=(SCREEN_WIDTH // 2, 320))
+        exp_rect = exp_surface.get_rect(center=(SCREEN_WIDTH // 2, 340))
         surface.blit(exp_surface, exp_rect)
         
         gold_text = f"获得金币: +{self.reward_gold}"
         gold_surface = self.reward_font.render(gold_text, True, GOLD)
-        gold_rect = gold_surface.get_rect(center=(SCREEN_WIDTH // 2, 360))
+        gold_rect = gold_surface.get_rect(center=(SCREEN_WIDTH // 2, 380))
         surface.blit(gold_surface, gold_rect)
         
         for button in self.buttons:
@@ -788,3 +947,553 @@ class SkillMenuScene(Scene):
                 surface.blit(stats_surface, (120, y + 75))
         
         self.back_button.draw(surface)
+
+
+class LevelSelectScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        self.title_font = font_manager.get_font(48)
+        self.chapter_font = font_manager.get_font(36)
+        self.level_font = font_manager.get_font(24)
+        self.info_font = font_manager.get_font(20)
+        
+        self.back_button = Button(
+            50, 50, 120, 40, "返回",
+            callback=self.go_back
+        )
+        
+        self.levels = []
+        self.chapters = []
+        self.current_chapter_index = 0
+        self.selected_level_index = -1
+        
+        self.map_camera_x = 0
+        self.map_camera_y = 0
+        self.map_target_camera_x = 0
+        self.map_target_camera_y = 0
+        self.is_dragging = False
+        self.last_mouse_pos = (0, 0)
+        
+        self._load_data()
+        self._init_map_layout()
+        
+        self.hovered_level = None
+        self.selected_level = None
+        
+        self.particles = []
+        self._create_map_particles()
+    
+    def _load_data(self):
+        self.levels = self.db.get_levels()
+        self.chapters = self.db.get_chapters()
+    
+    def _init_map_layout(self):
+        self.level_nodes = []
+        
+        chapter_colors = {
+            1: (200, 180, 140),
+            2: (100, 160, 100),
+            3: (160, 140, 120),
+            4: (140, 100, 100),
+            5: (100, 80, 120),
+        }
+        
+        base_positions = [
+            (200, 500),
+            (350, 450),
+            (550, 400),
+            (700, 350),
+            (900, 300),
+            (1100, 350),
+            (1300, 400),
+            (1500, 350),
+            (1700, 300),
+            (1900, 250),
+            (2100, 200),
+            (2300, 150),
+            (2500, 200),
+            (2700, 250),
+            (2900, 200),
+            (3100, 150),
+            (3300, 100),
+            (3500, 50),
+        ]
+        
+        for i, level in enumerate(self.levels):
+            chapter_id = level.get('chapter_id', 1)
+            x, y = base_positions[i] if i < len(base_positions) else (200 + i * 200, 400)
+            
+            self.level_nodes.append({
+                'level_id': level['id'],
+                'level_number': level['level_number'],
+                'name': level['name'],
+                'description': level['description'],
+                'chapter_id': chapter_id,
+                'x': x,
+                'y': y,
+                'is_unlocked': level.get('is_unlocked', False),
+                'is_completed': level.get('is_completed', False),
+                'color': chapter_colors.get(chapter_id, (150, 150, 150)),
+                'reward_exp': level.get('reward_exp', 50),
+                'reward_gold': level.get('reward_gold', 20),
+            })
+        
+        for i, node in enumerate(self.level_nodes):
+            if node['is_completed'] and i + 1 < len(self.level_nodes):
+                next_node = self.level_nodes[i + 1]
+                next_node['is_unlocked'] = True
+        
+        for node in self.level_nodes:
+            if node['is_unlocked']:
+                self.map_target_camera_x = node['x'] - SCREEN_WIDTH // 2
+                self.map_target_camera_y = node['y'] - SCREEN_HEIGHT // 2
+                self.map_camera_x = self.map_target_camera_x
+                self.map_camera_y = self.map_target_camera_y
+                break
+    
+    def _create_map_particles(self):
+        import random
+        self.particles = []
+        for _ in range(50):
+            self.particles.append({
+                'x': random.randint(0, 4000),
+                'y': random.randint(0, 800),
+                'size': random.randint(2, 5),
+                'alpha': random.randint(50, 150),
+                'speed': random.uniform(0.1, 0.5),
+                'offset': random.uniform(0, 3.14 * 2),
+            })
+    
+    def go_back(self):
+        self.next_scene = "main_menu"
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.back_button.handle_event(event, mouse_pos)
+            
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 1:
+                    level_clicked = False
+                    for node in self.level_nodes:
+                        screen_x = node['x'] - self.map_camera_x
+                        screen_y = node['y'] - self.map_camera_y
+                        
+                        dist = ((mouse_pos[0] - screen_x) ** 2 + (mouse_pos[1] - screen_y) ** 2) ** 0.5
+                        if dist < 40 and node['is_unlocked']:
+                            self.selected_level = node
+                            level_clicked = True
+                            break
+                    
+                    if not level_clicked:
+                        self.is_dragging = True
+                        self.last_mouse_pos = mouse_pos
+            
+            elif event.type == pygame.MOUSEBUTTONUP:
+                if event.button == 1:
+                    self.is_dragging = False
+            
+            elif event.type == pygame.MOUSEMOTION:
+                if self.is_dragging:
+                    dx = mouse_pos[0] - self.last_mouse_pos[0]
+                    dy = mouse_pos[1] - self.last_mouse_pos[1]
+                    self.map_camera_x -= dx
+                    self.map_camera_y -= dy
+                    self.last_mouse_pos = mouse_pos
+                
+                else:
+                    self.hovered_level = None
+                    for node in self.level_nodes:
+                        screen_x = node['x'] - self.map_camera_x
+                        screen_y = node['y'] - self.map_camera_y
+                        
+                        dist = ((mouse_pos[0] - screen_x) ** 2 + (mouse_pos[1] - screen_y) ** 2) ** 0.5
+                        if dist < 40:
+                            self.hovered_level = node
+                            break
+    
+    def update(self, dt):
+        import math
+        
+        if not self.is_dragging:
+            self.map_camera_x += (self.map_target_camera_x - self.map_camera_x) * 0.05
+            self.map_camera_y += (self.map_target_camera_y - self.map_camera_y) * 0.05
+        
+        min_camera_x = -200
+        max_camera_x = 4000 - SCREEN_WIDTH
+        min_camera_y = -200
+        max_camera_y = 800 - SCREEN_HEIGHT
+        
+        self.map_camera_x = max(min_camera_x, min(max_camera_x, self.map_camera_x))
+        self.map_camera_y = max(min_camera_y, min(max_camera_y, self.map_camera_y))
+        
+        for particle in self.particles:
+            particle['y'] += particle['speed']
+            particle['alpha'] = 50 + int(100 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.002 + particle['offset'])))
+            
+            if particle['y'] > 800:
+                particle['y'] = -10
+                particle['x'] = pygame.time.get_ticks() % 4000
+        
+        if self.selected_level:
+            self._start_level(self.selected_level)
+    
+    def _start_level(self, level_node):
+        progress = self.db.get_game_progress()
+        if progress:
+            self.db.update_game_progress(1, current_level_id=level_node['level_id'])
+        
+        self.next_scene = "game"
+    
+    def draw(self, surface):
+        import math
+        
+        self._draw_map_background(surface)
+        
+        self._draw_paths(surface)
+        
+        self._draw_fog(surface)
+        
+        for node in self.level_nodes:
+            self._draw_level_node(surface, node)
+        
+        self._draw_particles(surface)
+        
+        if self.hovered_level:
+            self._draw_level_info(surface, self.hovered_level)
+        
+        self._draw_map_controls(surface)
+        
+        self.back_button.draw(surface)
+        
+        self._draw_chapter_info(surface)
+    
+    def _draw_map_background(self, surface):
+        for x in range(-200, 4000, 100):
+            for y in range(-200, 800, 100):
+                screen_x = x - self.map_camera_x
+                screen_y = y - self.map_camera_y
+                
+                if -100 <= screen_x <= SCREEN_WIDTH + 100 and -100 <= screen_y <= SCREEN_HEIGHT + 100:
+                    tile_offset = (x // 200 + y // 200) % 2
+                    base_color = (30, 40, 50) if tile_offset == 0 else (35, 45, 55)
+                    
+                    noise = int(10 * (0.5 + 0.5 * math.sin(x * 0.01) * math.cos(y * 0.01)))
+                    color = (
+                        max(0, min(255, base_color[0] + noise)),
+                        max(0, min(255, base_color[1] + noise)),
+                        max(0, min(255, base_color[2] + noise)),
+                    )
+                    
+                    pygame.draw.rect(surface, color, (screen_x, screen_y, 100, 100))
+        
+        self._draw_landmarks(surface)
+    
+    def _draw_landmarks(self, surface):
+        landmarks = [
+            {'x': 200, 'y': 550, 'type': 'village', 'name': '边境村庄'},
+            {'x': 600, 'y': 450, 'type': 'forest', 'name': '幽暗森林'},
+            {'x': 1200, 'y': 380, 'type': 'ancient_tree', 'name': '古树圣地'},
+            {'x': 1800, 'y': 280, 'type': 'ruins', 'name': '古都遗迹'},
+            {'x': 2400, 'y': 180, 'type': 'battlefield', 'name': '古战场'},
+            {'x': 3000, 'y': 150, 'type': 'dark', 'name': '暗影之地'},
+            {'x': 3500, 'y': 80, 'type': 'rift', 'name': '虚空裂隙'},
+        ]
+        
+        for landmark in landmarks:
+            screen_x = landmark['x'] - self.map_camera_x
+            screen_y = landmark['y'] - self.map_camera_y
+            
+            if -100 <= screen_x <= SCREEN_WIDTH + 100 and -100 <= screen_y <= SCREEN_HEIGHT + 100:
+                if landmark['type'] == 'village':
+                    pygame.draw.rect(surface, (180, 160, 120), (screen_x - 30, screen_y - 15, 60, 40))
+                    pygame.draw.polygon(surface, (150, 100, 60), [
+                        (screen_x - 35, screen_y - 15),
+                        (screen_x, screen_y - 40),
+                        (screen_x + 35, screen_y - 15),
+                    ])
+                    pygame.draw.rect(surface, (100, 80, 60), (screen_x - 5, screen_y, 10, 25))
+                
+                elif landmark['type'] == 'forest':
+                    for i in range(3):
+                        tree_x = screen_x - 20 + i * 20
+                        tree_y = screen_y + 10
+                        pygame.draw.rect(surface, (100, 70, 40), (tree_x - 3, tree_y - 10, 6, 25))
+                        pygame.draw.polygon(surface, (50, 120, 50), [
+                            (tree_x, tree_y - 40),
+                            (tree_x - 15, tree_y - 10),
+                            (tree_x + 15, tree_y - 10),
+                        ])
+                
+                elif landmark['type'] == 'ancient_tree':
+                    pygame.draw.rect(surface, (80, 50, 30), (screen_x - 15, screen_y - 20, 30, 50))
+                    pygame.draw.circle(surface, (40, 100, 40), (int(screen_x), int(screen_y - 40)), 50)
+                    pygame.draw.circle(surface, (60, 140, 60), (int(screen_x), int(screen_y - 50)), 35)
+                
+                elif landmark['type'] == 'ruins':
+                    pygame.draw.rect(surface, (140, 130, 110), (screen_x - 40, screen_y - 10, 80, 35))
+                    for i in range(4):
+                        pillar_x = screen_x - 30 + i * 25
+                        pygame.draw.rect(surface, (120, 110, 90), (pillar_x - 4, screen_y - 50, 8, 40))
+                
+                elif landmark['type'] == 'battlefield':
+                    pygame.draw.rect(surface, (100, 80, 80), (screen_x - 35, screen_y, 70, 30))
+                    pygame.draw.line(surface, (80, 60, 60), (screen_x - 20, screen_y - 30), (screen_x - 20, screen_y), 3)
+                    pygame.draw.polygon(surface, (180, 60, 60), [
+                        (screen_x - 20, screen_y - 30),
+                        (screen_x - 20, screen_y - 15),
+                        (screen_x - 5, screen_y - 22),
+                    ])
+                
+                elif landmark['type'] == 'dark':
+                    pygame.draw.rect(surface, (40, 30, 50), (screen_x - 40, screen_y, 80, 35))
+                    for i in range(3):
+                        eye_x = screen_x - 20 + i * 20
+                        eye_glow = 50 + int(50 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.005 + i)))
+                        pygame.draw.circle(surface, (eye_glow, 0, eye_glow), (int(eye_x), int(screen_y - 10)), 5)
+                
+                elif landmark['type'] == 'rift':
+                    rift_glow = 100 + int(50 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.003)))
+                    pygame.draw.ellipse(surface, (rift_glow, 50, rift_glow), (screen_x - 40, screen_y - 60, 80, 120))
+                    pygame.draw.ellipse(surface, (50, 20, 50), (screen_x - 25, screen_y - 40, 50, 80))
+                    pygame.draw.ellipse(surface, (10, 0, 10), (screen_x - 10, screen_y - 20, 20, 40))
+                
+                name_surface = self.info_font.render(landmark['name'], True, (200, 200, 200))
+                name_rect = name_surface.get_rect(center=(screen_x, screen_y + 50))
+                surface.blit(name_surface, name_rect)
+    
+    def _draw_paths(self, surface):
+        for i in range(len(self.level_nodes) - 1):
+            node1 = self.level_nodes[i]
+            node2 = self.level_nodes[i + 1]
+            
+            screen_x1 = node1['x'] - self.map_camera_x
+            screen_y1 = node1['y'] - self.map_camera_y
+            screen_x2 = node2['x'] - self.map_camera_x
+            screen_y2 = node2['y'] - self.map_camera_y
+            
+            if node1['is_completed'] or node2['is_unlocked']:
+                mid_x = (screen_x1 + screen_x2) // 2
+                mid_y = (screen_y1 + screen_y2) // 2 - 30
+                
+                pygame.draw.line(surface, (80, 100, 120), (screen_x1, screen_y1), (mid_x, mid_y), 4)
+                pygame.draw.line(surface, (80, 100, 120), (mid_x, mid_y), (screen_x2, screen_y2), 4)
+                
+                pygame.draw.line(surface, (120, 150, 180), (screen_x1, screen_y1), (mid_x, mid_y), 2)
+                pygame.draw.line(surface, (120, 150, 180), (mid_x, mid_y), (screen_x2, screen_y2), 2)
+            else:
+                mid_x = (screen_x1 + screen_x2) // 2
+                mid_y = (screen_y1 + screen_y2) // 2 - 30
+                
+                pygame.draw.line(surface, (50, 50, 60), (screen_x1, screen_y1), (mid_x, mid_y), 3)
+                pygame.draw.line(surface, (50, 50, 60), (mid_x, mid_y), (screen_x2, screen_y2), 3)
+    
+    def _draw_fog(self, surface):
+        fog_surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+        
+        max_completed_x = 0
+        for node in self.level_nodes:
+            if node['is_completed']:
+                max_completed_x = max(max_completed_x, node['x'])
+        
+        for node in self.level_nodes:
+            screen_x = node['x'] - self.map_camera_x
+            screen_y = node['y'] - self.map_camera_y
+            
+            if not node['is_unlocked'] and not node['is_completed']:
+                for radius in range(80, 0, -10):
+                    alpha = int(200 * (1 - radius / 80.0))
+                    pygame.draw.circle(fog_surface, (20, 20, 30, alpha), (int(screen_x), int(screen_y)), radius)
+        
+        for x in range(0, SCREEN_WIDTH, 50):
+            world_x = x + self.map_camera_x
+            if world_x > max_completed_x + 300:
+                fog_alpha = min(200, int((world_x - max_completed_x - 300) * 0.5))
+                pygame.draw.rect(fog_surface, (20, 20, 30, fog_alpha), (x, 0, 50, SCREEN_HEIGHT))
+        
+        surface.blit(fog_surface, (0, 0))
+    
+    def _draw_level_node(self, surface, node):
+        import math
+        
+        screen_x = node['x'] - self.map_camera_x
+        screen_y = node['y'] - self.map_camera_y
+        
+        if not (0 <= screen_x <= SCREEN_WIDTH and 0 <= screen_y <= SCREEN_HEIGHT):
+            return
+        
+        is_hovered = self.hovered_level == node
+        radius = 35
+        
+        if node['is_completed']:
+            glow_color = (100, 200, 100)
+            node_color = (50, 150, 50)
+        elif node['is_unlocked']:
+            glow_color = (200, 180, 100)
+            node_color = (150, 130, 50)
+        else:
+            glow_color = (80, 80, 100)
+            node_color = (50, 50, 70)
+        
+        if is_hovered and node['is_unlocked']:
+            pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.005)
+            glow_radius = int(radius + 15 + pulse * 10)
+            glow_surface = pygame.Surface((glow_radius * 2, glow_radius * 2), pygame.SRCALPHA)
+            
+            for r in range(glow_radius, 0, -2):
+                alpha = int(100 * (1 - r / glow_radius))
+                pygame.draw.circle(glow_surface, (*glow_color, alpha), (glow_radius, glow_radius), r)
+            
+            surface.blit(glow_surface, (screen_x - glow_radius, screen_y - glow_radius))
+        
+        pygame.draw.circle(surface, node_color, (int(screen_x), int(screen_y)), radius)
+        pygame.draw.circle(surface, (255, 255, 255), (int(screen_x), int(screen_y)), radius, 2)
+        
+        if node['is_completed']:
+            star_points = []
+            for i in range(5):
+                angle = math.radians(i * 72 - 90)
+                star_points.append((
+                    screen_x + math.cos(angle) * 15,
+                    screen_y + math.sin(angle) * 15
+                ))
+                inner_angle = math.radians(i * 72 + 36 - 90)
+                star_points.append((
+                    screen_x + math.cos(inner_angle) * 7,
+                    screen_y + math.sin(inner_angle) * 7
+                ))
+            pygame.draw.polygon(surface, (255, 215, 0), star_points)
+        
+        elif node['is_unlocked']:
+            level_text = str(node['level_number'])
+            text_surface = self.level_font.render(level_text, True, (255, 255, 255))
+            text_rect = text_surface.get_rect(center=(screen_x, screen_y))
+            surface.blit(text_surface, text_rect)
+        
+        else:
+            lock_surface = pygame.Surface((40, 40), pygame.SRCALPHA)
+            pygame.draw.rect(lock_surface, (100, 100, 120), (10, 20, 20, 15))
+            pygame.draw.arc(lock_surface, (100, 100, 120), (10, 5, 20, 20), 0, math.pi, 3)
+            surface.blit(lock_surface, (screen_x - 20, screen_y - 20))
+    
+    def _draw_particles(self, surface):
+        import math
+        
+        for particle in self.particles:
+            screen_x = particle['x'] - self.map_camera_x
+            screen_y = particle['y'] - self.map_camera_y
+            
+            if -20 <= screen_x <= SCREEN_WIDTH + 20 and -20 <= screen_y <= SCREEN_HEIGHT + 20:
+                particle_color = (
+                    200 + int(55 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.003 + particle['offset']))),
+                    200 + int(55 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.002 + particle['offset'] + 1))),
+                    220,
+                )
+                
+                pygame.draw.circle(
+                    surface,
+                    (*particle_color, particle['alpha']),
+                    (int(screen_x), int(screen_y)),
+                    particle['size']
+                )
+    
+    def _draw_level_info(self, surface, node):
+        info_width = 300
+        info_height = 200
+        
+        mouse_pos = pygame.mouse.get_pos()
+        info_x = mouse_pos[0] + 20
+        info_y = mouse_pos[1] + 20
+        
+        if info_x + info_width > SCREEN_WIDTH:
+            info_x = mouse_pos[0] - info_width - 20
+        if info_y + info_height > SCREEN_HEIGHT:
+            info_y = mouse_pos[1] - info_height - 20
+        
+        info_surface = pygame.Surface((info_width, info_height), pygame.SRCALPHA)
+        
+        pygame.draw.rect(info_surface, (30, 35, 45, 240), (0, 0, info_width, info_height))
+        pygame.draw.rect(info_surface, (100, 120, 150, 255), (0, 0, info_width, info_height), 2)
+        
+        name_surface = self.chapter_font.render(node['name'], True, (255, 215, 0))
+        info_surface.blit(name_surface, (15, 15))
+        
+        desc_lines = self._wrap_text(node['description'], info_width - 30)
+        for i, line in enumerate(desc_lines):
+            desc_surface = self.info_font.render(line, True, (180, 180, 180))
+            info_surface.blit(desc_surface, (15, 55 + i * 22))
+        
+        rewards_y = 120
+        exp_text = f"经验奖励: +{node['reward_exp']}"
+        exp_surface = self.info_font.render(exp_text, True, (100, 255, 100))
+        info_surface.blit(exp_surface, (15, rewards_y))
+        
+        gold_text = f"金币奖励: +{node['reward_gold']}"
+        gold_surface = self.info_font.render(gold_text, True, (255, 215, 0))
+        info_surface.blit(gold_surface, (15, rewards_y + 25))
+        
+        if node['is_completed']:
+            status_text = "已完成"
+            status_color = (100, 255, 100)
+        elif node['is_unlocked']:
+            status_text = "点击开始"
+            status_color = (255, 215, 0)
+        else:
+            status_text = "未解锁"
+            status_color = (150, 150, 150)
+        
+        status_surface = self.info_font.render(status_text, True, status_color)
+        status_rect = status_surface.get_rect(bottomright=(info_width - 15, info_height - 15))
+        info_surface.blit(status_surface, status_rect)
+        
+        surface.blit(info_surface, (info_x, info_y))
+    
+    def _wrap_text(self, text, max_width):
+        if not text:
+            return []
+        
+        words = text.split(' ')
+        lines = []
+        current_line = ""
+        
+        for word in words:
+            test_line = current_line + (" " if current_line else "") + word
+            test_surface = self.info_font.render(test_line, True, (255, 255, 255))
+            
+            if test_surface.get_width() <= max_width:
+                current_line = test_line
+            else:
+                if current_line:
+                    lines.append(current_line)
+                current_line = word
+        
+        if current_line:
+            lines.append(current_line)
+        
+        return lines
+    
+    def _draw_map_controls(self, surface):
+        controls_text = "拖拽地图查看 | 点击关卡开始"
+        controls_surface = self.info_font.render(controls_text, True, (150, 150, 150))
+        controls_rect = controls_surface.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30))
+        surface.blit(controls_surface, controls_rect)
+    
+    def _draw_chapter_info(self, surface):
+        current_chapter = None
+        for chapter in self.chapters:
+            if chapter.get('is_unlocked', False) and not chapter.get('is_completed', False):
+                current_chapter = chapter
+                break
+        
+        if current_chapter:
+            chapter_text = f"当前: {current_chapter['title']}"
+            chapter_surface = self.chapter_font.render(chapter_text, True, (200, 180, 150))
+            chapter_rect = chapter_surface.get_rect(topright=(SCREEN_WIDTH - 50, 50))
+            surface.blit(chapter_surface, chapter_rect)
+            
+            desc_surface = self.info_font.render(current_chapter['description'], True, (150, 150, 150))
+            desc_rect = desc_surface.get_rect(topright=(SCREEN_WIDTH - 50, 90))
+            surface.blit(desc_surface, desc_rect)
