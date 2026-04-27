@@ -51,14 +51,18 @@ class CutsceneManager:
             self.is_finished = True
     
     def _load_scene(self, scene_data: Dict[str, Any]):
-        self.speaker_name = scene_data.get('speaker_name', '')
-        self.dialogue_text = scene_data.get('dialogue_text', '')
+        self.speaker_name = scene_data.get('speaker_name', '') or ''
+        dialogue_text = scene_data.get('dialogue_text', '')
+        self.dialogue_text = dialogue_text if dialogue_text is not None else ''
         self.background_image = scene_data.get('background_image')
         self.character_image = scene_data.get('character_image')
         
         self.displayed_text = ""
         self.text_index = 0
         self.is_typing = True
+        
+        if not self.dialogue_text:
+            self.is_typing = False
     
     def handle_event(self, event):
         if not self.is_playing:
@@ -66,7 +70,7 @@ class CutsceneManager:
         
         if event.type == pygame.KEYDOWN or event.type == pygame.MOUSEBUTTONDOWN:
             if self.is_typing:
-                self.displayed_text = self.dialogue_text
+                self.displayed_text = self.dialogue_text if self.dialogue_text is not None else ''
                 self.is_typing = False
             else:
                 self._next_scene()
@@ -75,15 +79,18 @@ class CutsceneManager:
         if not self.is_playing:
             return
         
-        if self.is_typing and self.text_index < len(self.dialogue_text):
+        if self.dialogue_text is None:
+            self.dialogue_text = ''
+        
+        if self.is_typing and self.dialogue_text and self.text_index < len(self.dialogue_text):
             self.text_timer += 1
             if self.text_timer >= self.text_speed:
                 self.text_timer = 0
                 self.displayed_text += self.dialogue_text[self.text_index]
                 self.text_index += 1
-            
-            if self.text_index >= len(self.dialogue_text):
-                self.is_typing = False
+        
+        if self.dialogue_text and self.text_index >= len(self.dialogue_text):
+            self.is_typing = False
     
     def _next_scene(self):
         self.current_scene_index += 1
