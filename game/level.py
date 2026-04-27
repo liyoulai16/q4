@@ -1,4 +1,5 @@
 import pygame
+import random
 from typing import List, Tuple
 from config.settings import WHITE
 from game.sprite_manager import sprite_manager
@@ -25,10 +26,11 @@ class Level:
         self.description = self.level_data.get('description', '')
         self.reward_exp = self.level_data.get('reward_exp', 50)
         self.reward_gold = self.level_data.get('reward_gold', 20)
+        self.level_number = self.level_data.get('level_number', 1)
         
         self.player_start_x = 100
         self.player_start_y = 500
-        self.goal_x = 1100
+        self.goal_x = 1700
         self.goal_y = 500
         
         self.goal_rect = pygame.Rect(self.goal_x, self.goal_y - 80, 50, 80)
@@ -39,7 +41,7 @@ class Level:
         self.time_of_day = "day"
         
         self._create_default_platforms()
-        self._create_default_enemies()
+        self._create_enemies_by_level()
     
     def _create_default_platforms(self):
         self.platforms.add(Platform(0, 600, 2000, 120, (80, 80, 80), is_ground=True))
@@ -50,44 +52,114 @@ class Level:
         self.platforms.add(Platform(1200, 450, 150, 30, (100, 100, 100)))
         self.platforms.add(Platform(1500, 380, 200, 30, (100, 100, 100)))
     
-    def _create_default_enemies(self):
-        self.enemy_spawns = [
-            {'x': 400, 'y': 540, 'type': 'basic'},
-            {'x': 700, 'y': 360, 'type': 'basic'},
-            {'x': 1000, 'y': 290, 'type': 'basic'},
-            {'x': 1400, 'y': 540, 'type': 'basic'},
+    def _create_enemies_by_level(self):
+        level_num = self.level_number
+        
+        base_enemy_count = 3 + (level_num - 1) // 2
+        enemy_count = min(base_enemy_count, 8)
+        
+        self.enemy_spawns = []
+        
+        spawn_positions = [
+            {'x': 400, 'y': 540},
+            {'x': 700, 'y': 360},
+            {'x': 1000, 'y': 290},
+            {'x': 1200, 'y': 390},
+            {'x': 900, 'y': 290},
+            {'x': 600, 'y': 360},
+            {'x': 300, 'y': 440},
+            {'x': 1400, 'y': 320},
         ]
+        
+        for i in range(enemy_count):
+            if i < len(spawn_positions):
+                pos = spawn_positions[i]
+            else:
+                pos = {'x': random.randint(300, 1500), 'y': 540}
+            
+            if level_num >= 3 and i == enemy_count - 1:
+                enemy_type = 'strong'
+            elif level_num >= 2 and random.random() < 0.2:
+                enemy_type = 'strong'
+            else:
+                enemy_type = 'basic'
+            
+            self.enemy_spawns.append({
+                'x': pos['x'],
+                'y': pos['y'],
+                'type': enemy_type
+            })
+        
+        if self._is_boss_level():
+            self.enemy_spawns.append({
+                'x': 1600,
+                'y': 480,
+                'type': 'boss'
+            })
+    
+    def _is_boss_level(self) -> bool:
+        level_num = self.level_number
+        return level_num in [5, 9, 13, 17, 18]
     
     def get_enemy_data(self, spawn_index: int) -> dict:
+        level_num = self.level_number
+        difficulty_scaling = 1.0 + (level_num - 1) * 0.15
+        
         enemy_types = {
             'basic': {
                 'name': '小兵',
                 'level': 1,
-                'max_hp': 50,
-                'attack': 5,
-                'defense': 2,
+                'max_hp': int(50 * difficulty_scaling),
+                'attack': int(5 * difficulty_scaling),
+                'defense': int(2 * difficulty_scaling),
                 'speed': 2,
-                'exp_reward': 20,
-                'gold_reward': 10,
+                'exp_reward': int(20 * difficulty_scaling),
+                'gold_reward': int(10 * difficulty_scaling),
                 'ai_type': 'basic'
             },
             'strong': {
                 'name': '精英敌人',
                 'level': 3,
-                'max_hp': 100,
-                'attack': 10,
-                'defense': 5,
+                'max_hp': int(100 * difficulty_scaling),
+                'attack': int(10 * difficulty_scaling),
+                'defense': int(5 * difficulty_scaling),
                 'speed': 2.5,
-                'exp_reward': 50,
-                'gold_reward': 30,
-                'ai_type': 'basic'
+                'exp_reward': int(50 * difficulty_scaling),
+                'gold_reward': int(30 * difficulty_scaling),
+                'ai_type': 'aggressive'
+            },
+            'boss': {
+                'name': self._get_boss_name(),
+                'level': level_num,
+                'max_hp': int(300 * difficulty_scaling),
+                'attack': int(20 * difficulty_scaling),
+                'defense': int(10 * difficulty_scaling),
+                'speed': 1.5,
+                'exp_reward': int(200 * difficulty_scaling),
+                'gold_reward': int(100 * difficulty_scaling),
+                'ai_type': 'boss',
+                'is_boss': True
             }
         }
         
         spawn = self.enemy_spawns[spawn_index] if spawn_index < len(self.enemy_spawns) else {}
         enemy_type = spawn.get('type', 'basic')
         
-        return enemy_types.get(enemy_type, enemy_types['basic'])
+        base_data = enemy_types.get(enemy_type, enemy_types['basic']).copy()
+        base_data['level'] = max(base_data['level'], level_num)
+        
+        return base_data
+    
+    def _get_boss_name(self) -> str:
+        level_num = self.level_number
+        boss_names = {
+            5: '森林守护者',
+            9: '遗迹守卫者',
+            13: '暗影领主',
+            17: '虚空先驱',
+            18: '虚空领主'
+        }
+        return boss_names.get(level_num, 'Boss')
     
     def update_camera(self, player):
         target_camera_x = player.rect.centerx - 640

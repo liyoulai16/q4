@@ -220,7 +220,8 @@ class GameScene(Scene):
         
         self.player = Player(100, 500, self.db)
         
-        self.level = Level()
+        self.current_level_data = self._get_current_level_data()
+        self.level = Level(self.current_level_data)
         self.enemies = pygame.sprite.Group()
         self._spawn_enemies()
         
@@ -243,6 +244,22 @@ class GameScene(Scene):
         self.drop_notification = DropNotification()
         
         self.dead_enemies: List[Enemy] = []
+        
+        self.show_proceed_hint = False
+        self.proceed_hint_timer = 0
+        self.proceed_hint_duration = 180
+    
+    def _get_current_level_data(self) -> dict:
+        levels = self.db.get_levels()
+        progress = self.db.get_game_progress()
+        
+        if progress and progress.get('current_level_id'):
+            current_level_id = progress['current_level_id']
+            for level in levels:
+                if level['id'] == current_level_id:
+                    return level
+        
+        return levels[0] if levels else {}
     
     def _spawn_enemies(self):
         for i, spawn in enumerate(self.level.enemy_spawns):
@@ -375,7 +392,18 @@ class GameScene(Scene):
             self.is_game_over = True
             self.next_scene = "game_over"
         
-        if self.level.check_goal(self.player) and len(self.enemies) == 0:
+        alive_enemies = [e for e in self.enemies if not e.is_dead]
+        if len(alive_enemies) == 0 and len(self.enemies) > 0:
+            if not self.show_proceed_hint:
+                self.show_proceed_hint = True
+                self.proceed_hint_timer = self.proceed_hint_duration
+        
+        if self.show_proceed_hint:
+            self.proceed_hint_timer -= 1
+            if self.proceed_hint_timer <= 0:
+                self.proceed_hint_timer = self.proceed_hint_duration
+        
+        if self.level.check_goal(self.player) and len(alive_enemies) == 0:
             self._complete_level()
         
         self.drop_notification.update()
@@ -483,12 +511,25 @@ class GameScene(Scene):
     
     def _complete_level(self):
         levels = self.db.get_levels()
-        current_level = levels[0] if levels else None
+        current_level = None
+        
+        progress = self.db.get_game_progress()
+        if progress and progress.get('current_level_id'):
+            current_level_id = progress['current_level_id']
+            for level in levels:
+                if level['id'] == current_level_id:
+                    current_level = level
+                    break
+        
+        if current_level is None:
+            current_level = levels[0] if levels else None
         
         if current_level:
             self.db.complete_level(current_level['id'])
+            self.player.add_exp(current_level.get('reward_exp', 50))
+        else:
+            self.player.add_exp(self.level.reward_exp)
         
-        self.player.add_exp(self.level.reward_exp)
         self.player.save_state()
         
         self.is_victory = True
@@ -523,6 +564,30 @@ class GameScene(Scene):
         self.hud.draw(surface)
         
         self.drop_notification.draw(surface)
+        
+        self._draw_proceed_hint(surface)
+    
+    def _draw_proceed_hint(self, surface):
+        if not self.show_proceed_hint:
+            return
+        
+        alpha = 180 + int(75 * (0.5 + 0.5 * pygame.math.sin(pygame.time.get_ticks() * 0.005)))
+        
+        hint_font = font_manager.get_font(36)
+        hint_text = "所有敌人已清除！前往目标点继续前进 →"
+        hint_surface = hint_font.render(hint_text, True, (255, 215, 0))
+        hint_surface.set_alpha(alpha)
+        hint_rect = hint_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=120)
+        
+        bg_rect = hint_rect.inflate(40, 20)
+        bg_surface = pygame.Surface((bg_rect.width, bg_rect.height), pygame.SRCALPHA)
+        pygame.draw.rect(bg_surface, (30, 30, 50, 200), (0, 0, bg_rect.width, bg_rect.height), border_radius=10)
+        pygame.draw.rect(bg_surface, (255, 215, 0, 150), (0, 0, bg_rect.width, bg_rect.height), 2, border_radius=10)
+        bg_surface.set_alpha(alpha)
+        surface.blit(bg_surface, bg_rect)
+        
+        surface.blit(hint_surface, hint_rect)
+
 
 class PauseScene(Scene):
     def __init__(self, game):

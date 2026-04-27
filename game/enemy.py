@@ -3,6 +3,7 @@ import random
 from typing import Dict, Any
 from config.settings import GRAVITY, SCREEN_HEIGHT
 from game.sprite_manager import sprite_manager
+from game.font_manager import font_manager
 
 class Enemy(pygame.sprite.Sprite):
     def __init__(self, x: int, y: int, enemy_data: Dict[str, Any] = None):
@@ -20,13 +21,21 @@ class Enemy(pygame.sprite.Sprite):
             'ai_type': 'basic'
         }
         
-        self.width = 40
-        self.height = 60
-        self.character_type = "enemy_basic" if self.data.get('name') == '小兵' else "enemy_strong"
+        self.is_boss = self.data.get('is_boss', False)
+        
+        if self.is_boss:
+            self.width = 80
+            self.height = 100
+            self.character_type = "enemy_boss"
+        else:
+            self.width = 40
+            self.height = 60
+            self.character_type = "enemy_basic" if self.data.get('name') == '小兵' else "enemy_strong"
+        
         self.image = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
         self.rect = self.image.get_rect()
         self.rect.x = x
-        self.rect.y = y
+        self.rect.y = y - (self.height - 60)
         
         self.max_hp = self.data['max_hp']
         self.current_hp = self.max_hp
@@ -223,12 +232,31 @@ class Enemy(pygame.sprite.Sprite):
         self.draw_health_bar(surface, camera_x)
     
     def draw_health_bar(self, surface, camera_x):
-        bar_width = 40
-        bar_height = 5
-        bar_x = self.rect.x - camera_x + (self.rect.width - bar_width) // 2
-        bar_y = self.rect.y - 10
-        
-        pygame.draw.rect(surface, (100, 0, 0), (bar_x, bar_y, bar_width, bar_height))
-        
-        hp_ratio = self.current_hp / self.max_hp
-        pygame.draw.rect(surface, (255, 0, 0), (bar_x, bar_y, int(bar_width * hp_ratio), bar_height))
+        if self.is_boss:
+            bar_width = 120
+            bar_height = 10
+            bar_x = self.rect.x - camera_x + (self.rect.width - bar_width) // 2
+            bar_y = self.rect.y - 35
+            
+            name_font = font_manager.get_font(16)
+            name_text = f"{self.data.get('name', 'Boss')} Lv.{self.level}"
+            name_surface = name_font.render(name_text, True, (255, 100, 100))
+            name_rect = name_surface.get_rect(centerx=bar_x + bar_width // 2, top=bar_y - 20)
+            surface.blit(name_surface, name_rect)
+            
+            pygame.draw.rect(surface, (80, 0, 0), (bar_x, bar_y, bar_width, bar_height))
+            pygame.draw.rect(surface, (50, 50, 50), (bar_x, bar_y, bar_width, bar_height), 2)
+            
+            hp_ratio = self.current_hp / self.max_hp
+            hp_color = (255, 50, 50) if hp_ratio > 0.3 else (255, 150, 50) if hp_ratio > 0.15 else (255, 255, 50)
+            pygame.draw.rect(surface, hp_color, (bar_x + 1, bar_y + 1, int((bar_width - 2) * hp_ratio), bar_height - 2))
+        else:
+            bar_width = 40
+            bar_height = 5
+            bar_x = self.rect.x - camera_x + (self.rect.width - bar_width) // 2
+            bar_y = self.rect.y - 10
+            
+            pygame.draw.rect(surface, (100, 0, 0), (bar_x, bar_y, bar_width, bar_height))
+            
+            hp_ratio = self.current_hp / self.max_hp
+            pygame.draw.rect(surface, (255, 0, 0), (bar_x, bar_y, int(bar_width * hp_ratio), bar_height))
