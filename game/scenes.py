@@ -1,4 +1,5 @@
 import pygame
+import math
 from typing import Optional, List, Dict, Any
 from config.settings import (
     SCREEN_WIDTH, SCREEN_HEIGHT, WHITE, BLACK, GRAY, DARK_GRAY, LIGHT_GRAY, GOLD, GameState
@@ -12,6 +13,75 @@ from game.cutscene import CutsceneManager
 from game.font_manager import font_manager
 from game.sprite_manager import sprite_manager
 from data.database import Database
+
+class Projectile:
+    def __init__(self, x: int, y: int, velocity_x: int, velocity_y: int, 
+                 damage: int, skill_type: str, max_distance: int = 400):
+        self.x = x
+        self.y = y
+        self.start_x = x
+        self.start_y = y
+        self.velocity_x = velocity_x
+        self.velocity_y = velocity_y
+        self.damage = damage
+        self.skill_type = skill_type
+        self.max_distance = max_distance
+        self.frame = 0
+        self.alive = True
+        self.hitbox = pygame.Rect(x - 15, y - 15, 30, 30)
+    
+    def update(self):
+        self.x += self.velocity_x
+        self.y += self.velocity_y
+        self.frame += 1
+        self.hitbox.center = (self.x, self.y)
+        
+        distance = math.sqrt((self.x - self.start_x)**2 + (self.y - self.start_y)**2)
+        if distance > self.max_distance:
+            self.alive = False
+    
+    def draw(self, surface, camera_x: int = 0):
+        screen_x = self.x - camera_x
+        screen_y = self.y
+        
+        facing_right = self.velocity_x >= 0
+        sprite_manager.draw_skill_effect(
+            surface,
+            screen_x,
+            screen_y,
+            self.skill_type,
+            self.frame,
+            facing_right,
+            "active"
+        )
+
+class Explosion:
+    def __init__(self, x: int, y: int, skill_type: str, max_frames: int = 15):
+        self.x = x
+        self.y = y
+        self.skill_type = skill_type
+        self.frame = 0
+        self.max_frames = max_frames
+        self.alive = True
+    
+    def update(self):
+        self.frame += 1
+        if self.frame >= self.max_frames:
+            self.alive = False
+    
+    def draw(self, surface, camera_x: int = 0):
+        screen_x = self.x - camera_x
+        screen_y = self.y
+        
+        sprite_manager.draw_skill_effect(
+            surface,
+            screen_x,
+            screen_y,
+            self.skill_type,
+            self.frame,
+            True,
+            "explosion"
+        )
 
 class MainMenuScene(Scene):
     def __init__(self, game):
@@ -104,6 +174,9 @@ class GameScene(Scene):
         self.selected_skill_index = 0
         
         self.active_effects: List[Dict[str, Any]] = []
+        
+        self.projectiles: List[Projectile] = []
+        self.explosions: List[Explosion] = []
     
     def _spawn_enemies(self):
         for i, spawn in enumerate(self.level.enemy_spawns):
@@ -136,12 +209,19 @@ class GameScene(Scene):
             if index < len(self.player.unlocked_skills):
                 skill = self.player.unlocked_skills[index]
                 skill_name = skill.get('name', '').lower()
+                skill_damage = skill.get('damage', self.player.attack_power)
                 
                 effect_type = "basic"
+                is_projectile = False
+                projectile_speed = 8
+                
                 if "火球" in skill_name or "fire" in skill_name:
                     effect_type = "fireball"
+                    is_projectile = True
                 elif "冰霜" in skill_name or "ice" in skill_name or "刃" in skill_name:
                     effect_type = "ice"
+                    is_projectile = True
+                    projectile_speed = 7
                 elif "雷电" in skill_name or "thunder" in skill_name:
                     effect_type = "thunder"
                 elif "治疗" in skill_name or "heal" in skill_name:
@@ -152,14 +232,39 @@ class GameScene(Scene):
                 effect_x = self.player.rect.centerx
                 effect_y = self.player.rect.centery
                 
-                self.active_effects.append({
-                    'type': effect_type,
-                    'x': effect_x,
-                    'y': effect_y,
-                    'frame': 0,
-                    'facing_right': self.player.facing_right,
-                    'max_frames': 20
-                })
+                if is_projectile:
+                    velocity_x = projectile_speed if self.player.facing_right else -projectile_speed
+                    velocity_y = 0
+                    
+                    projectile = Projectile(
+                        effect_x + (30 if self.player.facing_right else -30),
+                        effect_y,
+                        velocity_x,
+                        velocity_y,
+                        skill_damage,
+                        effect_type,
+                        max_distance=500
+                    )
+                    self.projectiles.append(projectile)
+                else:
+                    if effect_type == "basic":
+                        self.active_effects.append({
+                            'type': effect_type,
+                            'x': effect_x + (40 if self.player.facing_right else -40),
+                            'y': effect_y,
+                            'frame': 0,
+                            'facing_right': self.player.facing_right,
+                            'max_frames': 20
+                        })
+                    else:
+                        self.active_effects.append({
+                            'type': effect_type,
+                            'x': effect_x,
+                            'y': effect_y,
+                            'frame': 0,
+                            'facing_right': self.player.facing_right,
+                            'max_frames': 30
+                        })
     
     def update(self, dt):
         if self.is_paused:
@@ -174,7 +279,14 @@ class GameScene(Scene):
         for enemy in self.enemies:
             enemy.update(self.level.platforms, self.player)
         
+        for proj in self.projectiles:
+            proj.update()
+        
+        for exp in self.explosions:
+            exp.update()
+        
         self._check_collisions()
+        self._check_projectile_collisions()
         self._check_attacks()
         
         self.hud.update()
@@ -185,6 +297,9 @@ class GameScene(Scene):
             if effect['frame'] < effect['max_frames']:
                 updated_effects.append(effect)
         self.active_effects = updated_effects
+        
+        self.projectiles = [p for p in self.projectiles if p.alive]
+        self.explosions = [e for e in self.explosions if e.alive]
         
         if self.player.current_hp <= 0:
             self.is_game_over = True
@@ -204,6 +319,31 @@ class GameScene(Scene):
                     self.player.velocity_y = -10
                 else:
                     self.player.apply_damage(enemy.attack_power)
+    
+    def _check_projectile_collisions(self):
+        for proj in self.projectiles:
+            if not proj.alive:
+                continue
+            
+            for enemy in self.enemies:
+                if enemy.is_dead:
+                    continue
+                
+                if proj.hitbox.colliderect(enemy.rect):
+                    enemy.apply_damage(proj.damage, 8)
+                    proj.alive = False
+                    
+                    explosion = Explosion(proj.x, proj.y, proj.skill_type, max_frames=15)
+                    self.explosions.append(explosion)
+                    
+                    screen_x = enemy.rect.centerx - self.level.camera_x
+                    screen_y = enemy.rect.centery
+                    self.hud.add_damage_number(proj.damage, screen_x, screen_y)
+                    
+                    if enemy.current_hp <= 0:
+                        self.player.add_exp(enemy.exp_reward)
+                    
+                    break
     
     def _check_attacks(self):
         if self.player.is_attacking and self.player.attack_hitbox:
@@ -260,6 +400,12 @@ class GameScene(Scene):
             enemy.draw(surface, self.level.camera_x)
         
         self.player.draw(surface, self.level.camera_x)
+        
+        for proj in self.projectiles:
+            proj.draw(surface, self.level.camera_x)
+        
+        for exp in self.explosions:
+            exp.draw(surface, self.level.camera_x)
         
         for effect in self.active_effects:
             screen_x = effect['x'] - self.level.camera_x
