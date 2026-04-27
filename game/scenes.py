@@ -1238,16 +1238,30 @@ class StorageScene(Scene):
         self.player_data = None
         self._load_player_data()
         
+        self.inv_panel_x = 80
+        self.inv_panel_y = 150
         self.inventory_panel = InventoryPanel(
-            50, 120, self.inventory,
+            self.inv_panel_x, self.inv_panel_y, self.inventory,
             on_item_click=self.on_inventory_item_click,
             on_item_right_click=self.on_inventory_item_right_click
         )
         
+        self.storage_panel_x = 660
+        self.storage_panel_y = 130
         self.storage_panel = StoragePanel(
-            470, 120, self.storage,
+            self.storage_panel_x, self.storage_panel_y, self.storage,
             on_item_click=self.on_storage_item_click
         )
+        
+        self.inv_bg_x = 60
+        self.inv_bg_y = 100
+        self.inv_bg_w = 490
+        self.inv_bg_h = 360
+        
+        self.storage_bg_x = 640
+        self.storage_bg_y = 80
+        self.storage_bg_w = 590
+        self.storage_bg_h = 480
         
         self.message = ""
         self.message_timer = 0
@@ -1318,34 +1332,38 @@ class StorageScene(Scene):
         
         title_text = "仓库管理"
         title_surface = self.title_font.render(title_text, True, GOLD)
-        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 50))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 45))
         surface.blit(title_surface, title_rect)
         
-        inv_bg_rect = pygame.Rect(40, 110, 360, 460)
+        inv_bg_rect = pygame.Rect(self.inv_bg_x, self.inv_bg_y, self.inv_bg_w, self.inv_bg_h)
         pygame.draw.rect(surface, (35, 35, 50), inv_bg_rect)
         pygame.draw.rect(surface, (100, 150, 200), inv_bg_rect, 2)
         
         inv_title = font_manager.get_font(28).render("背包", True, (100, 150, 200))
-        surface.blit(inv_title, (180, 85))
+        inv_title_rect = inv_title.get_rect(center=(self.inv_bg_x + self.inv_bg_w // 2, self.inv_bg_y - 25))
+        surface.blit(inv_title, inv_title_rect)
         
         inv_empty = self.inventory.get_empty_slot_count()
         inv_total = self.inventory.max_slots
         inv_count = f"空格: {inv_empty}/{inv_total}"
         inv_count_surface = self.info_font.render(inv_count, True, GRAY)
-        surface.blit(inv_count_surface, (330, 88))
+        inv_count_rect = inv_count_surface.get_rect(topright=(self.inv_bg_x + self.inv_bg_w - 10, self.inv_bg_y - 22))
+        surface.blit(inv_count_surface, inv_count_rect)
         
-        storage_bg_rect = pygame.Rect(460, 110, 360, 530)
+        storage_bg_rect = pygame.Rect(self.storage_bg_x, self.storage_bg_y, self.storage_bg_w, self.storage_bg_h)
         pygame.draw.rect(surface, (35, 35, 50), storage_bg_rect)
         pygame.draw.rect(surface, (200, 150, 100), storage_bg_rect, 2)
         
         storage_title = font_manager.get_font(28).render("仓库", True, (200, 150, 100))
-        surface.blit(storage_title, (600, 85))
+        storage_title_rect = storage_title.get_rect(center=(self.storage_bg_x + self.storage_bg_w // 2, self.storage_bg_y - 25))
+        surface.blit(storage_title, storage_title_rect)
         
         storage_empty = self.storage.get_empty_slot_count()
         storage_total = self.storage.max_slots
         storage_count = f"空格: {storage_empty}/{storage_total}"
         storage_count_surface = self.info_font.render(storage_count, True, GRAY)
-        surface.blit(storage_count_surface, (750, 88))
+        storage_count_rect = storage_count_surface.get_rect(topright=(self.storage_bg_x + self.storage_bg_w - 10, self.storage_bg_y - 22))
+        surface.blit(storage_count_surface, storage_count_rect)
         
         self.inventory_panel.draw(surface)
         self.storage_panel.draw(surface)
@@ -1354,11 +1372,12 @@ class StorageScene(Scene):
         help_text2 = "仓库: 点击取出到背包"
         help_surface1 = self.small_font.render(help_text1, True, GRAY)
         help_surface2 = self.small_font.render(help_text2, True, GRAY)
-        surface.blit(help_surface1, (60, 590))
-        surface.blit(help_surface2, (480, 660))
+        surface.blit(help_surface1, (self.inv_bg_x + 10, self.inv_bg_y + self.inv_bg_h + 10))
+        surface.blit(help_surface2, (self.storage_bg_x + 10, self.storage_bg_y + self.storage_bg_h + 10))
         
-        arrow_surface = self.info_font.render("→ 存入", True, GOLD)
-        surface.blit(arrow_surface, (415, 350))
+        mid_x = (self.inv_bg_x + self.inv_bg_w + self.storage_bg_x) // 2
+        arrow_surface = self.info_font.render("← 取出   存入 →", True, GOLD)
+        surface.blit(arrow_surface, (mid_x - 90, 350))
         
         if self.message_timer > 0 and self.message:
             alpha = 255
