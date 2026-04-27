@@ -12,7 +12,7 @@ from game.scene_manager import SceneManager
 from game.font_manager import font_manager
 from game.scenes import (
     MainMenuScene, GameScene, PauseScene, GameOverScene, 
-    VictoryScene, CutsceneScene, SkillMenuScene
+    VictoryScene, CutsceneScene, SkillMenuScene, LevelSelectScene
 )
 from data.database import Database
 
@@ -53,6 +53,7 @@ class Game:
     
     def _register_scenes(self):
         self.scene_manager.register_scene("main_menu", MainMenuScene)
+        self.scene_manager.register_scene("level_select", LevelSelectScene)
         self.scene_manager.register_scene("game", GameScene)
         self.scene_manager.register_scene("pause", PauseScene)
         self.scene_manager.register_scene("game_over", GameOverScene)

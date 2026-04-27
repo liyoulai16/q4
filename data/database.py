@@ -181,11 +181,13 @@ class Database:
     def _insert_default_skills(self, cursor):
         skills = [
             ("普通攻击", "基础攻击技能", 10, 0, 0.5, 1, "attack", None),
-            ("火球术", "发射一枚火球造成伤害", 25, 10, 2.0, 2, "attack", None),
-            ("冰霜之刃", "用寒冰之力攻击敌人", 20, 8, 1.5, 3, "attack", None),
-            ("雷电一击", "召唤雷电攻击敌人", 35, 15, 3.0, 5, "attack", None),
+            ("火球术", "发射一枚火球造成伤害", 25, 10, 2.0, 2, "fireball", None),
+            ("冰霜之刃", "用寒冰之力攻击敌人", 20, 8, 1.5, 3, "ice", None),
             ("治疗术", "恢复自身生命值", -30, 15, 5.0, 4, "heal", None),
-            ("护盾", "短暂提升防御力", 0, 12, 8.0, 6, "buff", None),
+            ("雷电一击", "召唤雷电攻击敌人", 35, 15, 3.0, 5, "thunder", None),
+            ("护盾", "短暂提升防御力", 0, 12, 8.0, 6, "shield", None),
+            ("星辰之力", "释放星辰的力量，造成大量伤害", 50, 25, 10.0, 8, "attack", None),
+            ("虚空之眼", "洞察敌人弱点，下次攻击必定暴击", 0, 20, 15.0, 10, "buff", None),
         ]
         cursor.executemany('''
             INSERT INTO skills (name, description, damage, mp_cost, cooldown, unlock_level, skill_type, icon)
@@ -200,9 +202,11 @@ class Database:
     
     def _insert_default_chapters(self, cursor):
         chapters = [
-            (1, "序章：命运的开始", "故事从一个宁静的村庄开始...", 1, 0),
-            (2, "第一章：森林迷踪", "深入神秘森林，探寻真相", 0, 0),
-            (3, "第二章：古都遗迹", "古老的城市中隐藏着什么秘密", 0, 0),
+            (1, "序章：命运的开始", "在宁静的边境村庄中，年轻的莱恩即将面对命运的抉择...", 1, 0),
+            (2, "第一章：森林迷踪", "深入神秘的幽暗森林，探寻黑暗力量的来源", 0, 0),
+            (3, "第二章：古都遗迹", "前往传说中的星辰王国古都，寻找失落的守护者遗产", 0, 0),
+            (4, "第三章：黑暗迫近", "虚空力量增强，黑暗魔物大规模入侵", 0, 0),
+            (5, "第四章：最终决战", "到达虚空裂隙的所在地，与虚空领主进行最终对决", 0, 0),
         ]
         cursor.executemany('''
             INSERT INTO chapters (chapter_number, title, description, is_unlocked, is_completed)
@@ -210,8 +214,16 @@ class Database:
         ''', chapters)
         
         cutscenes = [
-            (1, 1, "dialog", "村长", None, "年轻人，这片土地需要英雄...", None, None, None, 2, None),
-            (1, 2, "dialog", "勇者", None, "我愿意承担这份使命！", None, None, None, None, None),
+            (1, 1, "intro", None, None, None, "village", "dawn", None, 2, None),
+            (1, 2, "dialog", "村长", "elder", "莱恩啊，你已经长大了。是时候告诉你关于你身世的真相了...", "village_house", None, None, 3, None),
+            (1, 3, "dialog", "莱恩", "hero", "村长爷爷，您请说。", "village_house", None, None, 4, None),
+            (1, 4, "dialog", "村长", "elder", "三百年来，我们一直在守护着一个秘密。你是星辰王国最后一位守护者的后裔。", "village_house", None, None, 5, None),
+            (1, 5, "dialog", "艾尔文", "mentor", "没错，年轻人。我就是前守护者协会的最后一位成员。", "village_house", None, None, 6, None),
+            (1, 6, "dialog", "艾尔文", "mentor", "三百年前的大灾变中，星辰王国被虚空力量摧毁。我们用生命封印了虚空裂隙，但封印正在减弱。", "village_house", None, None, 7, None),
+            (1, 7, "dialog", "莱恩", "hero", "那我应该怎么做？", "village_house", None, None, 8, None),
+            (1, 8, "dialog", "艾尔文", "mentor", "你必须重新觉醒星辰之力，找到失落的守护者遗产，最终封印虚空裂隙。", "village_house", None, None, 9, None),
+            (1, 9, "dialog", "村长", "elder", "村子已经被黑暗力量盯上了。快去训练场，艾尔文会教你基本的战斗技巧。", "village_house", None, None, 10, None),
+            (1, 10, "dialog", "莱恩", "hero", "我明白了！我会继承守护者的意志！", "village_house", None, None, None, None),
         ]
         cursor.executemany('''
             INSERT INTO cutscenes (chapter_id, scene_order, scene_type, speaker_name, speaker_icon, dialogue_text, background_image, character_image, animation_type, next_scene_id, trigger_condition)
@@ -219,9 +231,24 @@ class Database:
         ''', cutscenes)
         
         levels = [
-            (1, 1, "村庄训练场", "初始训练关卡", 1, 0, None, None, None, 50, 20),
-            (2, 2, "森林入口", "进入神秘森林", 0, 0, None, None, None, 80, 40),
-            (3, 3, "森林深处", "更危险的敌人等待着你", 0, 0, None, None, None, 120, 60),
+            (1, 1, "村庄训练场", "在艾尔文的指导下学习基本战斗技巧", 1, 0, None, "village_training", "basic", 50, 20),
+            (1, 2, "村庄外围", "击退入侵村庄的魔物", 0, 0, None, "village_outskirts", "basic", 80, 30),
+            (2, 3, "幽暗森林入口", "进入神秘的幽暗森林", 0, 0, None, "forest_entrance", "forest", 100, 50),
+            (2, 4, "迷雾小径", "穿越充满迷雾的森林小径", 0, 0, None, "misty_path", "forest", 120, 60),
+            (2, 5, "古树圣地", "在古老的大树下遭遇森林守护者", 0, 0, None, "ancient_tree", "forest_boss", 200, 100),
+            (3, 6, "古都入口", "到达传说中的星辰王国古都", 0, 0, None, "ancient_city_entrance", "ruins", 150, 80),
+            (3, 7, "废弃神殿", "探索守护者曾经居住的神殿", 0, 0, None, "abandoned_temple", "ruins", 180, 100),
+            (3, 8, "地下迷宫", "穿越充满机关的地下迷宫", 0, 0, None, "underground_maze", "ruins", 200, 120),
+            (3, 9, "守护者之厅", "面对守护者留下的试炼", 0, 0, None, "guardian_hall", "ruins_boss", 300, 200),
+            (4, 10, "被包围的城市", "协助抵御魔物的大规模入侵", 0, 0, None, "besieged_city", "invasion", 250, 150),
+            (4, 11, "战场前线", "在最前线击退魔物大军", 0, 0, None, "battle_front", "invasion", 280, 180),
+            (4, 12, "暗影森林", "追踪虚空爪牙的踪迹", 0, 0, None, "shadow_forest", "dark", 300, 200),
+            (4, 13, "黑暗祭坛", "破坏虚空势力的仪式", 0, 0, None, "dark_altar", "dark_boss", 400, 300),
+            (5, 14, "裂隙外围", "突破虚空防线", 0, 0, None, "rift_outer", "void", 350, 250),
+            (5, 15, "虚空走廊", "穿越扭曲的虚空空间", 0, 0, None, "void_corridor", "void", 380, 280),
+            (5, 16, "幻影之厅", "面对过去守护者的幻影", 0, 0, None, "phantom_hall", "void", 400, 300),
+            (5, 17, "裂隙核心", "与虚空领主的第一战", 0, 0, None, "rift_core", "void_boss", 500, 400),
+            (5, 18, "最终决战", "决定星陨大陆命运的最终战斗", 0, 0, None, "final_battle", "final_boss", 1000, 800),
         ]
         cursor.executemany('''
             INSERT INTO levels (chapter_id, level_number, name, description, is_unlocked, is_completed, best_time, map_data, enemy_data, reward_exp, reward_gold)
