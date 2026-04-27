@@ -1,10 +1,14 @@
 import pygame
 from typing import List, Tuple
 from config.settings import WHITE
+from game.sprite_manager import sprite_manager
 
 class Platform(pygame.sprite.Sprite):
-    def __init__(self, x: int, y: int, width: int, height: int, color: Tuple[int, int, int] = (100, 100, 100)):
+    def __init__(self, x: int, y: int, width: int, height: int, color: Tuple[int, int, int] = (100, 100, 100), is_ground: bool = False):
         super().__init__()
+        self.width = width
+        self.height = height
+        self.is_ground = is_ground
         self.image = pygame.Surface((width, height))
         self.image.fill(color)
         self.rect = self.image.get_rect()
@@ -32,12 +36,13 @@ class Level:
         self.camera_x = 0
         self.camera_smoothing = 0.1
         self.level_width = 2000
+        self.time_of_day = "day"
         
         self._create_default_platforms()
         self._create_default_enemies()
     
     def _create_default_platforms(self):
-        self.platforms.add(Platform(0, 600, 2000, 120, (80, 80, 80)))
+        self.platforms.add(Platform(0, 600, 2000, 120, (80, 80, 80), is_ground=True))
         
         self.platforms.add(Platform(300, 500, 200, 30, (100, 100, 100)))
         self.platforms.add(Platform(600, 420, 150, 30, (100, 100, 100)))
@@ -98,11 +103,35 @@ class Level:
     def check_goal(self, player) -> bool:
         return player.rect.colliderect(self.goal_rect)
     
-    def draw(self, surface):
-        for platform in self.platforms:
-            surface.blit(platform.image, (platform.rect.x - self.camera_x, platform.rect.y))
+    def draw(self, surface, screen_width: int = 1280, screen_height: int = 720):
+        sprite_manager.draw_background(surface, screen_width, screen_height, self.camera_x, self.time_of_day)
         
-        goal_surface = pygame.Surface((self.goal_rect.width, self.goal_rect.height))
-        goal_surface.fill((255, 215, 0))
-        goal_surface.set_alpha(150)
+        for platform in self.platforms:
+            sprite_manager.draw_platform(
+                surface,
+                platform.rect.x - self.camera_x,
+                platform.rect.y,
+                platform.rect.width,
+                platform.rect.height,
+                (100, 100, 100),
+                platform.is_ground
+            )
+        
+        goal_surface = pygame.Surface((self.goal_rect.width, self.goal_rect.height), pygame.SRCALPHA)
+        pygame.draw.polygon(goal_surface, (255, 215, 0, 200), [
+            (self.goal_rect.width // 2, 0),
+            (0, self.goal_rect.height),
+            (self.goal_rect.width, self.goal_rect.height),
+        ])
+        
+        pulse = (pygame.time.get_ticks() // 300) % 2 == 0
+        if pulse:
+            glow_surface = pygame.Surface((self.goal_rect.width + 20, self.goal_rect.height + 20), pygame.SRCALPHA)
+            pygame.draw.polygon(glow_surface, (255, 255, 100, 100), [
+                ((self.goal_rect.width + 20) // 2, 0),
+                (0, self.goal_rect.height + 20),
+                (self.goal_rect.width + 20, self.goal_rect.height + 20),
+            ])
+            surface.blit(glow_surface, (self.goal_rect.x - self.camera_x - 10, self.goal_rect.y - 10))
+        
         surface.blit(goal_surface, (self.goal_rect.x - self.camera_x, self.goal_rect.y))

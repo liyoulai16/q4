@@ -93,41 +93,52 @@ class CutsceneManager:
         surface.fill((20, 20, 40))
         
         if self.speaker_name:
-            name_box_x = 100
-            name_box_y = screen_height - 180
-            name_box_width = 200
-            name_box_height = 50
+            name_box_x = 80
+            name_box_y = screen_height - 220
+            name_box_width = 180
+            name_box_height = 40
             
             pygame.draw.rect(surface, DARK_GRAY, (name_box_x, name_box_y, name_box_width, name_box_height))
-            pygame.draw.rect(surface, WHITE, (name_box_x, name_box_y, name_box_width, name_box_height), 2)
+            pygame.draw.rect(surface, (255, 215, 0), (name_box_x, name_box_y, name_box_width, name_box_height), 2)
             
-            name_surface = self.font_medium.render(self.speaker_name, True, WHITE)
+            name_surface = self.font_medium.render(self.speaker_name, True, (255, 215, 0))
             name_rect = name_surface.get_rect(center=(name_box_x + name_box_width // 2, name_box_y + name_box_height // 2))
             surface.blit(name_surface, name_rect)
         
-        dialogue_box_x = 100
-        dialogue_box_y = screen_height - 150
-        dialogue_box_width = screen_width - 200
-        dialogue_box_height = 130
+        dialogue_box_x = 80
+        dialogue_box_y = screen_height - 170
+        dialogue_box_width = screen_width - 160
+        dialogue_box_height = 150
         
-        pygame.draw.rect(surface, DARK_GRAY, (dialogue_box_x, dialogue_box_y, dialogue_box_width, dialogue_box_height))
-        pygame.draw.rect(surface, WHITE, (dialogue_box_x, dialogue_box_y, dialogue_box_width, dialogue_box_height), 2)
+        overlay = pygame.Surface((dialogue_box_width, dialogue_box_height))
+        overlay.set_alpha(230)
+        overlay.fill((20, 20, 40))
+        surface.blit(overlay, (dialogue_box_x, dialogue_box_y))
+        
+        pygame.draw.rect(surface, (100, 100, 150), (dialogue_box_x, dialogue_box_y, dialogue_box_width, dialogue_box_height), 2)
         
         text_padding = 20
         max_width = dialogue_box_width - text_padding * 2
         lines = self._wrap_text(self.displayed_text, max_width)
         
-        y_offset = dialogue_box_y + text_padding
-        for line in lines:
+        max_lines = 4
+        if len(lines) > max_lines:
+            lines = lines[-max_lines:]
+        
+        line_height = 32
+        total_text_height = len(lines) * line_height
+        start_y = dialogue_box_y + (dialogue_box_height - total_text_height) // 2
+        
+        for i, line in enumerate(lines):
             text_surface = self.font_small.render(line, True, WHITE)
-            surface.blit(text_surface, (dialogue_box_x + text_padding, y_offset))
-            y_offset += 30
+            y = start_y + i * line_height
+            surface.blit(text_surface, (dialogue_box_x + text_padding, y))
         
         if not self.is_typing:
             blink_timer = pygame.time.get_ticks() // 500
             if blink_timer % 2 == 0:
                 indicator_text = "点击继续..."
-                indicator_surface = self.font_small.render(indicator_text, True, GRAY)
+                indicator_surface = self.font_small.render(indicator_text, True, (200, 200, 200))
                 indicator_rect = indicator_surface.get_rect(
                     bottomright=(dialogue_box_x + dialogue_box_width - 20, dialogue_box_y + dialogue_box_height - 10)
                 )

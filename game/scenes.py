@@ -1,5 +1,5 @@
 import pygame
-from typing import Optional
+from typing import Optional, List, Dict, Any
 from config.settings import (
     SCREEN_WIDTH, SCREEN_HEIGHT, WHITE, BLACK, GRAY, DARK_GRAY, LIGHT_GRAY, GOLD, GameState
 )
@@ -10,6 +10,7 @@ from game.level import Level
 from game.ui import HUD, Button
 from game.cutscene import CutsceneManager
 from game.font_manager import font_manager
+from game.sprite_manager import sprite_manager
 from data.database import Database
 
 class MainMenuScene(Scene):
@@ -101,6 +102,8 @@ class GameScene(Scene):
         self.damage_numbers = []
         
         self.selected_skill_index = 0
+        
+        self.active_effects: List[Dict[str, Any]] = []
     
     def _spawn_enemies(self):
         for i, spawn in enumerate(self.level.enemy_spawns):
@@ -130,7 +133,33 @@ class GameScene(Scene):
     
     def _use_skill(self, index: int):
         if self.player.use_skill(index):
-            pass
+            if index < len(self.player.unlocked_skills):
+                skill = self.player.unlocked_skills[index]
+                skill_name = skill.get('name', '').lower()
+                
+                effect_type = "basic"
+                if "火球" in skill_name or "fire" in skill_name:
+                    effect_type = "fireball"
+                elif "冰霜" in skill_name or "ice" in skill_name or "刃" in skill_name:
+                    effect_type = "ice"
+                elif "雷电" in skill_name or "thunder" in skill_name:
+                    effect_type = "thunder"
+                elif "治疗" in skill_name or "heal" in skill_name:
+                    effect_type = "heal"
+                elif "护盾" in skill_name or "shield" in skill_name:
+                    effect_type = "shield"
+                
+                effect_x = self.player.rect.centerx
+                effect_y = self.player.rect.centery
+                
+                self.active_effects.append({
+                    'type': effect_type,
+                    'x': effect_x,
+                    'y': effect_y,
+                    'frame': 0,
+                    'facing_right': self.player.facing_right,
+                    'max_frames': 20
+                })
     
     def update(self, dt):
         if self.is_paused:
@@ -149,6 +178,13 @@ class GameScene(Scene):
         self._check_attacks()
         
         self.hud.update()
+        
+        updated_effects = []
+        for effect in self.active_effects:
+            effect['frame'] += 1
+            if effect['frame'] < effect['max_frames']:
+                updated_effects.append(effect)
+        self.active_effects = updated_effects
         
         if self.player.current_hp <= 0:
             self.is_game_over = True
@@ -218,14 +254,24 @@ class GameScene(Scene):
         self.next_scene = "victory"
     
     def draw(self, surface):
-        surface.fill((50, 80, 120))
-        
-        self.level.draw(surface)
+        self.level.draw(surface, SCREEN_WIDTH, SCREEN_HEIGHT)
         
         for enemy in self.enemies:
             enemy.draw(surface, self.level.camera_x)
         
         self.player.draw(surface, self.level.camera_x)
+        
+        for effect in self.active_effects:
+            screen_x = effect['x'] - self.level.camera_x
+            screen_y = effect['y']
+            sprite_manager.draw_skill_effect(
+                surface,
+                screen_x,
+                screen_y,
+                effect['type'],
+                effect['frame'],
+                effect['facing_right']
+            )
         
         self.hud.draw(surface)
 
