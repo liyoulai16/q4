@@ -378,96 +378,436 @@ class SpriteManager:
             surface.blit(aura_surface, (x - 20, y - 20))
     
     @staticmethod
+    def draw_fireball_projectile(
+        surface: pygame.Surface,
+        x: int, y: int,
+        frame: int,
+        facing_right: bool = True,
+        max_frames: int = 30
+    ):
+        progress = frame / max_frames
+        radius = 15 + math.sin(progress * math.pi * 2) * 3
+        
+        fireball_surface = pygame.Surface((100, 60), pygame.SRCALPHA)
+        center_x, center_y = 50, 30
+        
+        flame_colors = [
+            (255, 50, 0),
+            (255, 150, 0),
+            (255, 255, 100),
+        ]
+        
+        for i in range(5):
+            r = radius - i * 2
+            if r > 0:
+                alpha = int(255 - i * 40)
+                color = flame_colors[min(i, len(flame_colors)-1)]
+                pygame.draw.circle(fireball_surface, (color[0], color[1], color[2], alpha), 
+                                   (center_x, center_y), r)
+        
+        core_color = (255, 255, 200)
+        pygame.draw.circle(fireball_surface, core_color, (center_x, center_y), radius // 2)
+        
+        trail_length = 30
+        for i in range(trail_length):
+            t = i / trail_length
+            trail_radius = int(radius * (1 - t * 0.8))
+            trail_alpha = int(150 * (1 - t))
+            
+            trail_x = center_x + (30 if facing_right else -30) * t
+            trail_y = center_y + math.sin(frame * 0.5 + i * 0.3) * 3
+            
+            if trail_radius > 0:
+                pygame.draw.circle(fireball_surface, 
+                                   (255, int(100 + t * 100), 0, trail_alpha),
+                                   (int(trail_x), int(trail_y)), trail_radius)
+        
+        spark_count = 8
+        for i in range(spark_count):
+            angle = math.radians(i * (360 / spark_count) + frame * 20)
+            dist = radius + 5 + math.sin(frame * 0.3 + i) * 3
+            spark_x = center_x + math.cos(angle) * dist
+            spark_y = center_y + math.sin(angle) * dist
+            
+            spark_alpha = int(200 + math.sin(frame * 0.5 + i) * 55)
+            pygame.draw.circle(fireball_surface, (255, 255, 200, spark_alpha),
+                               (int(spark_x), int(spark_y)), 3)
+        
+        if not facing_right:
+            fireball_surface = pygame.transform.flip(fireball_surface, True, False)
+        
+        surface.blit(fireball_surface, (x - 50, y - 30))
+    
+    @staticmethod
+    def draw_fireball_explosion(
+        surface: pygame.Surface,
+        x: int, y: int,
+        frame: int,
+        max_frames: int = 15
+    ):
+        explosion_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+        center_x, center_y = 100, 100
+        
+        progress = frame / max_frames
+        radius = 20 + progress * 60
+        alpha = int(255 * (1 - progress))
+        
+        for i in range(5):
+            r = radius - i * 8
+            if r > 0:
+                color_alpha = max(0, alpha - i * 30)
+                if i == 0:
+                    color = (255, 255, 200, color_alpha)
+                elif i == 1:
+                    color = (255, 200, 50, color_alpha)
+                elif i == 2:
+                    color = (255, 100, 0, color_alpha)
+                elif i == 3:
+                    color = (200, 50, 0, color_alpha)
+                else:
+                    color = (100, 50, 0, color_alpha)
+                
+                pygame.draw.circle(explosion_surface, color, (center_x, center_y), int(r))
+        
+        debris_count = 12
+        for i in range(debris_count):
+            angle = math.radians(i * (360 / debris_count))
+            dist = 20 + progress * 80 + math.sin(frame + i) * 5
+            debris_x = center_x + math.cos(angle) * dist
+            debris_y = center_y + math.sin(angle) * dist
+            
+            debris_size = int(5 + math.sin(i * 2) * 3)
+            debris_alpha = max(0, int(200 * (1 - progress)))
+            
+            debris_color = random.choice([
+                (255, 150, 0),
+                (255, 100, 0),
+                (255, 50, 0),
+                (255, 255, 100),
+            ])
+            
+            pygame.draw.circle(explosion_surface, 
+                               (debris_color[0], debris_color[1], debris_color[2], debris_alpha),
+                               (int(debris_x), int(debris_y)), debris_size)
+        
+        surface.blit(explosion_surface, (x - 100, y - 100))
+    
+    @staticmethod
+    def draw_weapon_swing(
+        surface: pygame.Surface,
+        x: int, y: int,
+        frame: int,
+        facing_right: bool = True,
+        max_frames: int = 20
+    ):
+        swing_surface = pygame.Surface((150, 120), pygame.SRCALPHA)
+        center_x, center_y = 75, 60
+        
+        progress = frame / max_frames
+        
+        start_angle = math.radians(45) if facing_right else math.radians(135)
+        end_angle = math.radians(-45) if facing_right else math.radians(225)
+        
+        current_angle = start_angle + (end_angle - start_angle) * progress
+        
+        swing_alpha = int(255 * (1 - progress * 0.5))
+        
+        arc_radius = 40 + progress * 20
+        
+        for i in range(3):
+            arc_width = 6 - i * 2
+            arc_alpha = max(0, swing_alpha - i * 60)
+            arc_r = arc_radius - i * 8
+            
+            if arc_r > 0 and arc_alpha > 0:
+                color = (255, 220, 150, arc_alpha) if i == 0 else (255, 200, 100, arc_alpha)
+                
+                angle_offset = math.radians(-15 + progress * 10) if facing_right else math.radians(15 + progress * 10)
+                
+                pygame.draw.arc(
+                    swing_surface,
+                    color,
+                    (center_x - arc_r, center_y - arc_r, arc_r * 2, arc_r * 2),
+                    current_angle + angle_offset,
+                    current_angle - angle_offset + math.radians(10),
+                    arc_width
+                )
+        
+        sword_length = 50
+        sword_width = 8
+        
+        sword_angle = current_angle
+        sword_end_x = center_x + math.cos(sword_angle) * sword_length
+        sword_end_y = center_y + math.sin(sword_angle) * sword_length
+        
+        sword_surface = pygame.Surface((100, 100), pygame.SRCALPHA)
+        sword_center_x, sword_center_y = 50, 50
+        
+        sword_points = [
+            (sword_center_x, sword_center_y - 3),
+            (sword_center_x + sword_length * 0.9, sword_center_y - 2),
+            (sword_center_x + sword_length, sword_center_y),
+            (sword_center_x + sword_length * 0.9, sword_center_y + 2),
+            (sword_center_x, sword_center_y + 3),
+            (sword_center_x + 10, sword_center_y + 1),
+            (sword_center_x + 10, sword_center_y - 1),
+        ]
+        
+        pygame.draw.polygon(sword_surface, (200, 200, 220, swing_alpha), sword_points)
+        pygame.draw.polygon(sword_surface, (255, 255, 255, swing_alpha), [
+            (sword_center_x + 15, sword_center_y - 1),
+            (sword_center_x + sword_length * 0.7, sword_center_y - 0.5),
+            (sword_center_x + sword_length * 0.7, sword_center_y + 0.5),
+            (sword_center_x + 15, sword_center_y + 1),
+        ])
+        
+        rotated_sword = pygame.transform.rotate(sword_surface, -math.degrees(sword_angle))
+        sword_rect = rotated_sword.get_rect(center=(center_x, center_y))
+        
+        if not facing_right:
+            swing_surface = pygame.transform.flip(swing_surface, True, False)
+        
+        surface.blit(swing_surface, (x - 75, y - 60))
+        
+        if not facing_right:
+            rotated_sword = pygame.transform.flip(rotated_sword, True, False)
+        
+        surface.blit(rotated_sword, sword_rect.move(x - 75, y - 60))
+    
+    @staticmethod
+    def draw_punch_attack(
+        surface: pygame.Surface,
+        x: int, y: int,
+        frame: int,
+        facing_right: bool = True,
+        max_frames: int = 15
+    ):
+        punch_surface = pygame.Surface((120, 80), pygame.SRCALPHA)
+        center_x, center_y = 60, 40
+        
+        progress = frame / max_frames
+        
+        extend_distance = 40 * progress
+        fist_x = center_x + (extend_distance if facing_right else -extend_distance)
+        fist_y = center_y + math.sin(progress * math.pi) * 5
+        
+        fist_alpha = int(255 * (1 - progress * 0.3))
+        
+        for i in range(3):
+            f_r = 12 - i * 3
+            if f_r > 0:
+                if i == 0:
+                    color = (255, 220, 180, fist_alpha)
+                elif i == 1:
+                    color = (255, 200, 150, int(fist_alpha * 0.7))
+                else:
+                    color = (255, 180, 120, int(fist_alpha * 0.4))
+                
+                pygame.draw.circle(punch_surface, color, (int(fist_x), int(fist_y)), f_r)
+        
+        if progress > 0.3:
+            trail_alpha = int(150 * (1 - progress))
+            for i in range(5):
+                t = i / 5
+                trail_x = fist_x + (-20 if facing_right else 20) * t
+                trail_y = fist_y + math.sin(frame * 0.5 + i) * 3
+                trail_r = int(8 * (1 - t))
+                
+                if trail_r > 0:
+                    pygame.draw.circle(punch_surface, (255, 200, 150, trail_alpha),
+                                       (int(trail_x), int(trail_y)), trail_r)
+        
+        if progress > 0.5 and progress < 0.9:
+            impact_x = fist_x + (15 if facing_right else -15)
+            impact_alpha = int(200 * (1 - (progress - 0.5) * 3))
+            
+            for i in range(6):
+                angle = math.radians(i * 60)
+                dist = 5 + math.sin(frame * 0.5 + i) * 3
+                spark_x = impact_x + math.cos(angle) * dist
+                spark_y = fist_y + math.sin(angle) * dist
+                
+                pygame.draw.circle(punch_surface, (255, 255, 200, impact_alpha),
+                                   (int(spark_x), int(spark_y)), 2)
+        
+        if not facing_right:
+            punch_surface = pygame.transform.flip(punch_surface, True, False)
+        
+        surface.blit(punch_surface, (x - 60, y - 40))
+    
+    @staticmethod
     def draw_skill_effect(
         surface: pygame.Surface,
         x: int, y: int,
         skill_type: str,
         frame: int,
-        facing_right: bool = True
+        facing_right: bool = True,
+        effect_state: str = "active"
     ):
-        effect_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
-        center_x, center_y = 100, 100
-        
         if skill_type == "fireball":
-            radius = 20 + frame * 2
+            if effect_state == "explosion":
+                SpriteManager.draw_fireball_explosion(surface, x, y, frame, 15)
+            else:
+                SpriteManager.draw_fireball_projectile(surface, x, y, frame, facing_right, 30)
+        
+        elif skill_type == "basic":
+            SpriteManager.draw_weapon_swing(surface, x, y, frame, facing_right, 20)
+        
+        elif skill_type == "punch":
+            SpriteManager.draw_punch_attack(surface, x, y, frame, facing_right, 15)
+        
+        elif skill_type == "ice":
+            effect_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+            center_x, center_y = 100, 100
+            alpha = max(0, 255 - frame * 10)
+            
+            for i in range(8):
+                angle = math.radians(i * 45 + frame * 15)
+                length = 30 + frame * 3
+                end_x = center_x + math.cos(angle) * length
+                end_y = center_y + math.sin(angle) * length
+                
+                pygame.draw.line(effect_surface, (150, 220, 255, alpha), 
+                                (center_x, center_y), (end_x, end_y), 4)
+                pygame.draw.line(effect_surface, (200, 240, 255, alpha), 
+                                (center_x, center_y), (end_x, end_y), 2)
+            
+            for i in range(6):
+                angle = math.radians(i * 60 + 30)
+                mid_length = length * 0.6
+                mid_x = center_x + math.cos(angle) * mid_length
+                mid_y = center_y + math.sin(angle) * mid_length
+                
+                perp_angle = angle + math.radians(90)
+                spike_length = 8
+                pygame.draw.line(effect_surface, (180, 230, 255, alpha),
+                                (mid_x, mid_y),
+                                (mid_x + math.cos(perp_angle) * spike_length, 
+                                 mid_y + math.sin(perp_angle) * spike_length), 2)
+                pygame.draw.line(effect_surface, (180, 230, 255, alpha),
+                                (mid_x, mid_y),
+                                (mid_x - math.cos(perp_angle) * spike_length, 
+                                 mid_y - math.sin(perp_angle) * spike_length), 2)
+            
+            core_radius = 15 + frame
+            pygame.draw.circle(effect_surface, (200, 240, 255, alpha), (center_x, center_y), core_radius)
+            pygame.draw.circle(effect_surface, (255, 255, 255, int(alpha * 0.5)), (center_x, center_y), core_radius // 2)
+            
+            if not facing_right:
+                effect_surface = pygame.transform.flip(effect_surface, True, False)
+            
+            surface.blit(effect_surface, (x - 100, y - 100))
+        
+        elif skill_type == "thunder":
+            effect_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+            center_x, center_y = 100, 100
             alpha = max(0, 255 - frame * 15)
-            for i in range(3):
-                r = radius - i * 5
-                if r > 0:
-                    color = (255, 100 + i * 50, 0, max(0, alpha - i * 30))
-                    pygame.draw.circle(effect_surface, color, (center_x, center_y), r)
+            
+            flash_alpha = int(200 * (1 - frame / 20.0))
+            if flash_alpha > 0:
+                pygame.draw.circle(effect_surface, (255, 255, 200, flash_alpha), (center_x, center_y), 60 + frame * 2)
+            
+            for bolt in range(4):
+                start_x = center_x + (bolt - 1.5) * 20
+                start_y = center_y - 80
+                points = [(start_x, start_y)]
+                current_x, current_y = start_x, start_y
+                
+                for seg in range(10):
+                    current_x += random.randint(-15, 15)
+                    current_y += 12
+                    points.append((current_x, current_y))
+                
+                pygame.draw.lines(effect_surface, (255, 255, 100, alpha), False, points, 4)
+                pygame.draw.lines(effect_surface, (255, 255, 255, int(alpha * 0.7)), False, points, 2)
+                
+                for point in points:
+                    if random.random() > 0.6:
+                        spark_alpha = int(alpha * 0.5)
+                        pygame.draw.circle(effect_surface, (255, 255, 200, spark_alpha),
+                                          (int(point[0]), int(point[1])), 3)
+            
+            if not facing_right:
+                effect_surface = pygame.transform.flip(effect_surface, True, False)
+            
+            surface.blit(effect_surface, (x - 100, y - 100))
+        
+        elif skill_type == "heal":
+            effect_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+            center_x, center_y = 100, 100
+            alpha = max(0, 255 - frame * 5)
+            
+            pulse_radius = 30 + math.sin(frame * 0.3) * 10
+            pygame.draw.circle(effect_surface, (100, 255, 150, int(alpha * 0.3)),
+                               (center_x, center_y), int(pulse_radius))
+            
+            for i in range(16):
+                angle = math.radians(i * 22.5 + frame * 8)
+                dist = 25 + frame * 2 + math.sin(frame * 0.2 + i) * 5
+                orb_x = center_x + math.cos(angle) * dist
+                orb_y = center_y + math.sin(angle) * dist
+                
+                orb_size = 5 + math.sin(frame * 0.3 + i * 0.5) * 2
+                pygame.draw.circle(effect_surface, (100, 255, 150, alpha),
+                                   (int(orb_x), int(orb_y)), int(orb_size))
+                pygame.draw.circle(effect_surface, (200, 255, 200, int(alpha * 0.6)),
+                                   (int(orb_x), int(orb_y)), int(orb_size * 0.6))
+            
+            cross_size = 30 + frame
+            cross_alpha = int(alpha * 0.8)
+            cross_w = cross_size // 4
+            cross_h = cross_size
+            
+            cx, cy = center_x, center_y
+            pygame.draw.rect(effect_surface, (150, 255, 180, cross_alpha),
+                           (cx - cross_w//2, cy - cross_h//2, cross_w, cross_h))
+            pygame.draw.rect(effect_surface, (150, 255, 180, cross_alpha),
+                           (cx - cross_h//2, cy - cross_w//2, cross_h, cross_w))
+            
+            pygame.draw.circle(effect_surface, (255, 255, 255, int(alpha * 0.5)),
+                               (cx, cy), int(cross_size * 0.2))
+            
+            if not facing_right:
+                effect_surface = pygame.transform.flip(effect_surface, True, False)
+            
+            surface.blit(effect_surface, (x - 100, y - 100))
+        
+        elif skill_type == "shield":
+            effect_surface = pygame.Surface((200, 200), pygame.SRCALPHA)
+            center_x, center_y = 100, 100
+            alpha = max(0, 200 - frame * 3)
+            
+            for i in range(4):
+                r = 35 + i * 12 + frame * 0.5
+                line_alpha = max(0, alpha - i * 40)
+                
+                segments = 12
+                for seg in range(segments):
+                    angle1 = math.radians(seg * (360 / segments) + frame * 5)
+                    angle2 = math.radians((seg + 0.8) * (360 / segments) + frame * 5)
+                    
+                    x1 = center_x + math.cos(angle1) * r
+                    y1 = center_y + math.sin(angle1) * r
+                    x2 = center_x + math.cos(angle2) * r
+                    y2 = center_y + math.sin(angle2) * r
+                    
+                    pygame.draw.line(effect_surface, (180, 200, 255, line_alpha),
+                                    (x1, y1), (x2, y2), 5 - i)
             
             for i in range(8):
                 angle = math.radians(i * 45 + frame * 10)
-                dist = radius * 0.6
-                spark_x = center_x + math.cos(angle) * dist
-                spark_y = center_y + math.sin(angle) * dist
-                pygame.draw.circle(effect_surface, (255, 200, 100, alpha), (int(spark_x), int(spark_y)), 3)
-        
-        elif skill_type == "ice":
-            alpha = max(0, 255 - frame * 12)
-            for i in range(6):
-                angle = math.radians(i * 60)
-                length = 30 + frame * 2
-                end_x = center_x + math.cos(angle) * length
-                end_y = center_y + math.sin(angle) * length
-                pygame.draw.line(effect_surface, (150, 200, 255, alpha), (center_x, center_y), (end_x, end_y), 3)
-            
-            pygame.draw.circle(effect_surface, (200, 230, 255, alpha), (center_x, center_y), 15 + frame)
-        
-        elif skill_type == "thunder":
-            alpha = max(0, 255 - frame * 20)
-            for i in range(5):
-                start_x = center_x + (i - 2) * 15
-                start_y = center_y - 80
-                current_x = start_x
-                current_y = start_y
-                points = [(current_x, current_y)]
+                dist = 45 + frame * 0.3
+                particle_x = center_x + math.cos(angle) * dist
+                particle_y = center_y + math.sin(angle) * dist
                 
-                for j in range(8):
-                    current_x += random.randint(-10, 10)
-                    current_y += 20
-                    points.append((current_x, current_y))
-                
-                pygame.draw.lines(effect_surface, (255, 255, 100, alpha), False, points, 2)
+                particle_alpha = int(150 * (1 - frame / 60.0))
+                pygame.draw.circle(effect_surface, (200, 220, 255, particle_alpha),
+                                   (int(particle_x), int(particle_y)), 4)
             
-            flash_alpha = max(0, 150 - frame * 30)
-            pygame.draw.circle(effect_surface, (255, 255, 200, flash_alpha), (center_x, center_y), 50 + frame * 5)
-        
-        elif skill_type == "heal":
-            alpha = max(0, 255 - frame * 8)
-            for i in range(12):
-                angle = math.radians(i * 30 + frame * 5)
-                dist = 20 + frame * 3
-                orb_x = center_x + math.cos(angle) * dist
-                orb_y = center_y + math.sin(angle) * dist
-                pygame.draw.circle(effect_surface, (100, 255, 100, alpha), (int(orb_x), int(orb_y)), 5)
+            if not facing_right:
+                effect_surface = pygame.transform.flip(effect_surface, True, False)
             
-            cross_size = 20 + frame
-            pygame.draw.rect(effect_surface, (150, 255, 150, alpha), 
-                           (center_x - cross_size // 2, center_y - cross_size * 1.5 // 2, cross_size // 2, cross_size * 1.5))
-            pygame.draw.rect(effect_surface, (150, 255, 150, alpha), 
-                           (center_x - cross_size * 1.5 // 2, center_y - cross_size // 2, cross_size * 1.5, cross_size // 2))
-        
-        elif skill_type == "shield":
-            alpha = max(0, 200 - frame * 5)
-            for i in range(3):
-                r = 40 + i * 15 + frame
-                pygame.draw.circle(effect_surface, (180, 180, 255, max(0, alpha - i * 40)), (center_x, center_y), r, 2)
-        
-        elif skill_type == "basic":
-            alpha = max(0, 255 - frame * 25)
-            arc_angle = frame * 0.15
-            for i in range(3):
-                offset = i * 0.2
-                pygame.draw.arc(effect_surface, (255, 200, 100, max(0, alpha - i * 60)), 
-                              (20, 20, 160, 160), 
-                              offset, arc_angle + offset, 3)
-        
-        if not facing_right:
-            effect_surface = pygame.transform.flip(effect_surface, True, False)
-        
-        surface.blit(effect_surface, (x - 100, y - 100))
+            surface.blit(effect_surface, (x - 100, y - 100))
     
     @staticmethod
     def draw_platform(
