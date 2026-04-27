@@ -53,9 +53,7 @@ class ItemSlot:
                            (self.x + inner_margin, self.y + inner_margin, 
                             self.size - inner_margin * 2, self.size - inner_margin * 2), 1)
             
-            icon_rect = pygame.Rect(self.x + 4, self.y + 4, self.size - 8, self.size - 8)
-            icon_color = self._get_icon_color(item)
-            pygame.draw.rect(surface, icon_color, icon_rect)
+            self._draw_item_icon(surface, item)
             
             if item.stackable and self.item.quantity > 1:
                 font = font_manager.get_font(14)
@@ -64,25 +62,192 @@ class ItemSlot:
                 text_rect = text_surface.get_rect(bottomright=(self.x + self.size - 4, self.y + self.size - 4))
                 surface.blit(text_surface, text_rect)
     
-    def _get_icon_color(self, item: Item) -> Tuple[int, int, int]:
+    def _draw_item_icon(self, surface, item: Item):
+        cx = self.x + self.size // 2
+        cy = self.y + self.size // 2
+        size = self.size
+        
         if isinstance(item, Equipment):
-            slot_colors = {
-                'weapon': (180, 140, 80),
-                'armor': (100, 120, 140),
-                'helmet': (140, 120, 100),
-                'boots': (120, 100, 80),
-                'accessory1': (160, 120, 180),
-                'accessory2': (160, 120, 180),
-            }
-            return slot_colors.get(item.slot_type, (150, 150, 150))
+            self._draw_equipment_icon(surface, item, cx, cy, size)
         elif isinstance(item, Consumable):
-            effect_colors = {
-                'heal_hp': (200, 80, 80),
-                'restore_mp': (80, 80, 200),
-            }
-            return effect_colors.get(item.effect_type.lower(), (100, 150, 100))
+            self._draw_consumable_icon(surface, item, cx, cy, size)
         else:
-            return (100, 100, 80)
+            self._draw_material_icon(surface, item, cx, cy, size)
+    
+    def _draw_equipment_icon(self, surface, item: Equipment, cx: int, cy: int, size: int):
+        slot_type = item.slot_type
+        base_color = self._get_slot_base_color(slot_type)
+        highlight_color = (min(255, base_color[0] + 40), 
+                           min(255, base_color[1] + 40), 
+                           min(255, base_color[2] + 40))
+        shadow_color = (max(0, base_color[0] - 40), 
+                        max(0, base_color[1] - 40), 
+                        max(0, base_color[2] - 40))
+        
+        if slot_type == 'weapon':
+            self._draw_sword_icon(surface, cx, cy, size, base_color, highlight_color, shadow_color)
+        elif slot_type == 'armor':
+            self._draw_armor_icon(surface, cx, cy, size, base_color, highlight_color, shadow_color)
+        elif slot_type == 'helmet':
+            self._draw_helmet_icon(surface, cx, cy, size, base_color, highlight_color, shadow_color)
+        elif slot_type == 'boots':
+            self._draw_boots_icon(surface, cx, cy, size, base_color, highlight_color, shadow_color)
+        elif slot_type in ['accessory1', 'accessory2', 'accessory']:
+            self._draw_accessory_icon(surface, cx, cy, size, base_color, highlight_color, shadow_color)
+    
+    def _draw_sword_icon(self, surface, cx: int, cy: int, size: int, base_color, highlight_color, shadow_color):
+        s = size // 6
+        
+        blade_points = [
+            (cx, cy - s * 3),
+            (cx + s // 2, cy),
+            (cx - s // 2, cy),
+        ]
+        pygame.draw.polygon(surface, highlight_color, blade_points)
+        pygame.draw.polygon(surface, base_color, blade_points, 2)
+        
+        pygame.draw.line(surface, shadow_color, 
+                        (cx - s // 3, cy - s * 2), 
+                        (cx + s // 3, cy - s * 2), 2)
+        
+        pygame.draw.rect(surface, base_color, (cx - s * 2, cy, s * 4, s // 2))
+        pygame.draw.rect(surface, highlight_color, (cx - s * 2 + 1, cy + 1, s * 4 - 2, s // 2 - 2))
+        
+        pygame.draw.rect(surface, shadow_color, (cx - s // 2, cy + s // 2, s, s * 2))
+        pygame.draw.rect(surface, base_color, (cx - s // 2 + 1, cy + s // 2 + 1, s - 2, s * 2 - 2))
+    
+    def _draw_armor_icon(self, surface, cx: int, cy: int, size: int, base_color, highlight_color, shadow_color):
+        s = size // 6
+        
+        pygame.draw.rect(surface, base_color, (cx - s * 2, cy - s, s * 4, s * 3))
+        pygame.draw.rect(surface, highlight_color, (cx - s * 2 + 1, cy - s + 1, s * 4 - 2, s * 3 - 2))
+        
+        pygame.draw.rect(surface, shadow_color, (cx - s // 2, cy - s, s, s // 2))
+        
+        pygame.draw.line(surface, highlight_color, (cx - s * 2, cy + s), (cx + s * 2, cy + s), 2)
+        pygame.draw.line(surface, shadow_color, (cx, cy), (cx, cy + s * 2), 2)
+        
+        pygame.draw.rect(surface, highlight_color, (cx - s * 2 - s // 2, cy - s // 2, s // 2, s * 2))
+        pygame.draw.rect(surface, highlight_color, (cx + s * 2, cy - s // 2, s // 2, s * 2))
+    
+    def _draw_helmet_icon(self, surface, cx: int, cy: int, size: int, base_color, highlight_color, shadow_color):
+        s = size // 6
+        
+        pygame.draw.ellipse(surface, base_color, (cx - s * 2, cy - s, s * 4, s * 3))
+        pygame.draw.ellipse(surface, highlight_color, (cx - s * 2 + 1, cy - s + 1, s * 4 - 2, s * 3 - 2))
+        
+        pygame.draw.arc(surface, highlight_color, (cx - s * 2, cy - s * 2, s * 4, s * 3), 
+                       3.14 * 0.2, 3.14 * 0.8, 2)
+        
+        pygame.draw.rect(surface, shadow_color, (cx - s, cy + s // 2, s * 2, s))
+        
+        pygame.draw.circle(surface, highlight_color, (cx - s, cy), s // 2)
+        pygame.draw.circle(surface, highlight_color, (cx + s, cy), s // 2)
+    
+    def _draw_boots_icon(self, surface, cx: int, cy: int, size: int, base_color, highlight_color, shadow_color):
+        s = size // 7
+        
+        pygame.draw.rect(surface, base_color, (cx - s * 2, cy - s, s * 4, s * 2))
+        pygame.draw.rect(surface, highlight_color, (cx - s * 2 + 1, cy - s + 1, s * 4 - 2, s * 2 - 2))
+        
+        pygame.draw.ellipse(surface, base_color, (cx - s * 2 - s // 2, cy + s, s * 2, s))
+        pygame.draw.ellipse(surface, base_color, (cx + s // 2, cy + s, s * 2, s))
+        
+        pygame.draw.ellipse(surface, highlight_color, (cx - s * 2 - s // 2 + 1, cy + s + 1, s * 2 - 2, s - 2))
+        pygame.draw.ellipse(surface, highlight_color, (cx + s // 2 + 1, cy + s + 1, s * 2 - 2, s - 2))
+        
+        pygame.draw.line(surface, shadow_color, (cx - s, cy - s), (cx - s, cy + s), 1)
+        pygame.draw.line(surface, shadow_color, (cx + s, cy - s), (cx + s, cy + s), 1)
+    
+    def _draw_accessory_icon(self, surface, cx: int, cy: int, size: int, base_color, highlight_color, shadow_color):
+        s = size // 6
+        
+        pygame.draw.circle(surface, base_color, (cx, cy), s * 2)
+        pygame.draw.circle(surface, highlight_color, (cx, cy), s * 2 - 1)
+        
+        pygame.draw.circle(surface, shadow_color, (cx, cy), s * 3 // 2)
+        pygame.draw.circle(surface, base_color, (cx, cy), s * 3 // 2 - 1)
+        
+        pygame.draw.circle(surface, highlight_color, (cx, cy), s)
+        pygame.draw.circle(surface, (255, 255, 220), (cx - s // 2, cy - s // 2), s // 3)
+        
+        pygame.draw.circle(surface, highlight_color, (cx - s, cy - s), s // 2)
+        pygame.draw.circle(surface, highlight_color, (cx + s, cy - s), s // 2)
+    
+    def _draw_consumable_icon(self, surface, item: Consumable, cx: int, cy: int, size: int):
+        effect_type = item.effect_type.lower()
+        s = size // 6
+        
+        if effect_type == 'heal_hp':
+            base_color = (200, 60, 60)
+            liquid_color = (220, 80, 80)
+            label_color = (255, 100, 100)
+        elif effect_type == 'restore_mp':
+            base_color = (60, 60, 200)
+            liquid_color = (80, 80, 220)
+            label_color = (100, 100, 255)
+        else:
+            base_color = (60, 200, 60)
+            liquid_color = (80, 220, 80)
+            label_color = (100, 255, 100)
+        
+        highlight_color = (min(255, base_color[0] + 40), 
+                           min(255, base_color[1] + 40), 
+                           min(255, base_color[2] + 40))
+        
+        pygame.draw.rect(surface, (140, 120, 80), (cx - s // 2, cy - s * 3, s, s))
+        pygame.draw.rect(surface, (160, 140, 100), (cx - s // 2 + 1, cy - s * 3 + 1, s - 2, s - 2))
+        
+        pygame.draw.rect(surface, (80, 60, 40), (cx - s, cy - s * 2, s * 2, s // 2))
+        
+        pygame.draw.ellipse(surface, (60, 60, 70), (cx - s * 2, cy - s * 2, s * 4, s * 5))
+        pygame.draw.ellipse(surface, base_color, (cx - s * 2 + 1, cy - s * 2 + 1, s * 4 - 2, s * 5 - 2))
+        
+        pygame.draw.ellipse(surface, liquid_color, (cx - s * 2 + s // 2, cy, s * 3, s * 2))
+        
+        pygame.draw.ellipse(surface, highlight_color, (cx - s, cy - s, s * 2, s), 2)
+        pygame.draw.ellipse(surface, highlight_color, (cx - s, cy, s * 2, s), 2)
+        
+        pygame.draw.line(surface, label_color, (cx, cy - s // 2), (cx, cy + s), 2)
+        pygame.draw.line(surface, label_color, (cx - s // 2, cy), (cx + s // 2, cy), 2)
+    
+    def _draw_material_icon(self, surface, item: Item, cx: int, cy: int, size: int):
+        s = size // 6
+        base_color = (100, 100, 80)
+        highlight_color = (140, 140, 120)
+        shadow_color = (70, 70, 50)
+        
+        points = [
+            (cx, cy - s * 2),
+            (cx + s * 2, cy),
+            (cx + s, cy + s * 2),
+            (cx - s, cy + s * 2),
+            (cx - s * 2, cy),
+        ]
+        
+        pygame.draw.polygon(surface, base_color, points)
+        pygame.draw.polygon(surface, highlight_color, points, 2)
+        
+        pygame.draw.line(surface, highlight_color, (cx, cy - s * 2), (cx, cy), 1)
+        pygame.draw.line(surface, highlight_color, (cx - s * 2, cy), (cx, cy), 1)
+        
+        pygame.draw.circle(surface, highlight_color, (cx - s, cy - s // 2), s // 2)
+        pygame.draw.circle(surface, (255, 255, 240), (cx - s, cy - s // 2), s // 4)
+        
+        pygame.draw.line(surface, shadow_color, (cx, cy), (cx + s, cy + s * 2), 1)
+        pygame.draw.line(surface, shadow_color, (cx, cy), (cx - s, cy + s * 2), 1)
+    
+    def _get_slot_base_color(self, slot_type: str) -> Tuple[int, int, int]:
+        slot_colors = {
+            'weapon': (180, 140, 80),
+            'armor': (100, 120, 140),
+            'helmet': (140, 120, 100),
+            'boots': (120, 100, 80),
+            'accessory1': (160, 120, 180),
+            'accessory2': (160, 120, 180),
+            'accessory': (160, 120, 180),
+        }
+        return slot_colors.get(slot_type, (150, 150, 150))
     
     def is_hovered(self, mouse_pos: Tuple[int, int]) -> bool:
         return self.x <= mouse_pos[0] <= self.x + self.size and \

@@ -1045,38 +1045,20 @@ class InventoryScene(Scene):
         super().__init__(game)
         self.db = game.db
         
-        from game.items import Inventory, EquipmentManager, Equipment, Consumable, Storage
-        from game.inventory_ui import InventoryPanel, EquipmentPanel, StoragePanel
+        from game.items import Inventory, EquipmentManager, Equipment, Consumable
+        from game.inventory_ui import InventoryPanel, EquipmentPanel
         
         self.title_font = font_manager.get_font(48)
         self.info_font = font_manager.get_font(20)
-        self.tab_font = font_manager.get_font(24)
         
         self.back_button = Button(
             50, 50, 120, 40, "返回",
             callback=self.go_back
         )
         
-        self.current_tab = 0
-        self.tab_names = ["背包", "仓库"]
-        self.tab_buttons = []
-        
-        tab_x = 350
-        tab_width = 100
-        tab_height = 40
-        for i, name in enumerate(self.tab_names):
-            btn = Button(
-                tab_x + i * (tab_width + 10), 70,
-                tab_width, tab_height, name,
-                font_size=24,
-                callback=lambda idx=i: self._switch_tab(idx)
-            )
-            self.tab_buttons.append(btn)
-        
         self.player = None
         self.inventory = None
         self.equipment_manager = None
-        self.storage = None
         self._load_player_data()
         
         self.inventory_panel = InventoryPanel(
@@ -1090,49 +1072,29 @@ class InventoryScene(Scene):
             on_slot_click=self.on_equipment_slot_click
         )
         
-        self.storage_panel = StoragePanel(
-            350, 120, self.storage,
-            on_item_click=self.on_storage_item_click
-        )
-        
         self.message = ""
         self.message_timer = 0
         self.message_duration = 120
-        
-        self.selected_item = None
-        self.selected_source = None
     
     def _load_player_data(self):
-        from game.items import Inventory, EquipmentManager, Storage
+        from game.items import Inventory, EquipmentManager
         self.player_data = self.db.get_player()
         self.inventory = Inventory(self.db)
         self.equipment_manager = EquipmentManager(self.db)
-        self.storage = Storage(self.db)
-    
-    def _switch_tab(self, index):
-        self.current_tab = index
-        self.selected_item = None
-        self.selected_source = None
     
     def go_back(self):
         self.next_scene = "pause"
     
     def on_inventory_item_click(self, inv_item, slot_index):
         from game.items import Equipment
-        
-        if self.current_tab == 0:
-            if isinstance(inv_item.item, Equipment):
-                result = self.equipment_manager.equip(inv_item.inventory_id, self.player_data.get('level', 1))
-                if result.get('success', False):
-                    self._show_message(f"装备了 {inv_item.item.name}")
-                else:
-                    self._show_message(result.get('message', '装备失败'))
+        if isinstance(inv_item.item, Equipment):
+            result = self.equipment_manager.equip(inv_item.inventory_id, self.player_data.get('level', 1))
+            if result.get('success', False):
+                self._show_message(f"装备了 {inv_item.item.name}")
             else:
-                self.selected_item = inv_item
-                self.selected_source = 'inventory'
-                self._show_message(f"已选择 {inv_item.item.name}，点击仓库存入")
+                self._show_message(result.get('message', '装备失败'))
         else:
-            pass
+            self._show_message(f"点击了 {inv_item.item.name}")
     
     def on_inventory_item_right_click(self, inv_item, slot_index):
         from game.items import Consumable
@@ -1161,27 +1123,6 @@ class InventoryScene(Scene):
                         self._show_message(f"使用了 {inv_item.item.name}，恢复了 {inv_item.item.effect_value} 点魔法值")
             else:
                 self._show_message("无法在此时使用该物品")
-        else:
-            if self.current_tab == 0:
-                result = self.db.move_to_storage(1, inv_item.inventory_id, inv_item.quantity)
-                if result.get('success', False):
-                    self._load_player_data()
-                    self.inventory_panel.inventory = self.inventory
-                    self.storage_panel.storage = self.storage
-                    self._show_message(f"已存入 {inv_item.item.name}")
-                else:
-                    self._show_message(result.get('message', '存入失败'))
-    
-    def on_storage_item_click(self, storage_item, slot_index):
-        if self.current_tab == 1:
-            result = self.db.move_from_storage(1, storage_item.inventory_id, storage_item.quantity)
-            if result.get('success', False):
-                self._load_player_data()
-                self.inventory_panel.inventory = self.inventory
-                self.storage_panel.storage = self.storage
-                self._show_message(f"已取出 {storage_item.item.name}")
-            else:
-                self._show_message(result.get('message', '取出失败'))
     
     def on_equipment_slot_click(self, slot_type, inv_item):
         result = self.equipment_manager.unequip(slot_type)
@@ -1200,14 +1141,7 @@ class InventoryScene(Scene):
         for event in events:
             self.back_button.handle_event(event, mouse_pos)
             
-            for btn in self.tab_buttons:
-                btn.handle_event(event, mouse_pos)
-            
-            if self.current_tab == 0:
-                self.inventory_panel.handle_event(event, mouse_pos)
-            else:
-                self.storage_panel.handle_event(event, mouse_pos)
-            
+            self.inventory_panel.handle_event(event, mouse_pos)
             self.equipment_panel.handle_event(event, mouse_pos)
             
             if event.type == pygame.KEYDOWN:
@@ -1221,17 +1155,10 @@ class InventoryScene(Scene):
     def draw(self, surface):
         surface.fill((25, 25, 35))
         
-        title_text = "背包与仓库"
+        title_text = "背包"
         title_surface = self.title_font.render(title_text, True, GOLD)
-        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 30))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 60))
         surface.blit(title_surface, title_rect)
-        
-        for i, btn in enumerate(self.tab_buttons):
-            if i == self.current_tab:
-                btn.pressed = True
-            else:
-                btn.pressed = False
-            btn.draw(surface)
         
         pygame.draw.rect(surface, (35, 35, 50), (60, 110, 200, 380))
         pygame.draw.rect(surface, WHITE, (60, 110, 200, 380), 2)
@@ -1256,44 +1183,24 @@ class InventoryScene(Scene):
             text_surface = self.info_font.render(text, True, LIGHT_GRAY)
             surface.blit(text_surface, (80, stats_y + i * 22))
         
-        if self.current_tab == 0:
-            pygame.draw.rect(surface, (35, 35, 50), (330, 110, 470, 300))
-            pygame.draw.rect(surface, WHITE, (330, 110, 470, 300), 2)
-            
-            inv_title = font_manager.get_font(24).render("物品", True, LIGHT_GRAY)
-            surface.blit(inv_title, (540, 85))
-            
-            empty_slots = self.inventory.get_empty_slot_count()
-            total_slots = self.inventory.max_slots
-            count_text = f"空格: {empty_slots}/{total_slots}"
-            count_surface = self.info_font.render(count_text, True, GRAY)
-            surface.blit(count_surface, (700, 87))
-            
-            help_text = "提示: 右键物品存入仓库 | 左键装备使用"
-            help_surface = self.info_font.render(help_text, True, GRAY)
-            surface.blit(help_surface, (350, 430))
-            
-            self.inventory_panel.draw(surface)
-        else:
-            pygame.draw.rect(surface, (35, 35, 50), (330, 110, 470, 400))
-            pygame.draw.rect(surface, WHITE, (330, 110, 470, 400), 2)
-            
-            storage_title = font_manager.get_font(24).render("仓库", True, LIGHT_GRAY)
-            surface.blit(storage_title, (540, 85))
-            
-            empty_slots = self.storage.get_empty_slot_count()
-            total_slots = self.storage.max_slots
-            count_text = f"空格: {empty_slots}/{total_slots}"
-            count_surface = self.info_font.render(count_text, True, GRAY)
-            surface.blit(count_surface, (700, 87))
-            
-            help_text = "提示: 点击物品取出到背包"
-            help_surface = self.info_font.render(help_text, True, GRAY)
-            surface.blit(help_surface, (350, 530))
-            
-            self.storage_panel.draw(surface)
+        pygame.draw.rect(surface, (35, 35, 50), (330, 110, 470, 300))
+        pygame.draw.rect(surface, WHITE, (330, 110, 470, 300), 2)
+        
+        inv_title = font_manager.get_font(24).render("物品", True, LIGHT_GRAY)
+        surface.blit(inv_title, (540, 85))
+        
+        empty_slots = self.inventory.get_empty_slot_count()
+        total_slots = self.inventory.max_slots
+        count_text = f"空格: {empty_slots}/{total_slots}"
+        count_surface = self.info_font.render(count_text, True, GRAY)
+        surface.blit(count_surface, (700, 87))
+        
+        help_text = "提示: 左键装备使用 | 右键使用消耗品"
+        help_surface = self.info_font.render(help_text, True, GRAY)
+        surface.blit(help_surface, (350, 430))
         
         self.equipment_panel.draw(surface)
+        self.inventory_panel.draw(surface)
         
         if self.message_timer > 0 and self.message:
             alpha = 255
@@ -1303,7 +1210,165 @@ class InventoryScene(Scene):
             msg_font = font_manager.get_font(28)
             msg_surface = msg_font.render(self.message, True, GOLD)
             msg_surface.set_alpha(alpha)
-            msg_rect = msg_surface.get_rect(center=(SCREEN_WIDTH // 2, 600))
+            msg_rect = msg_surface.get_rect(center=(SCREEN_WIDTH // 2, 450))
+            surface.blit(msg_surface, msg_rect)
+        
+        self.back_button.draw(surface)
+
+
+class StorageScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        from game.items import Inventory, Storage, Equipment
+        from game.inventory_ui import InventoryPanel, StoragePanel
+        
+        self.title_font = font_manager.get_font(48)
+        self.info_font = font_manager.get_font(20)
+        self.small_font = font_manager.get_font(16)
+        
+        self.back_button = Button(
+            50, 50, 120, 40, "返回",
+            callback=self.go_back
+        )
+        
+        self.inventory = None
+        self.storage = None
+        self.player_data = None
+        self._load_player_data()
+        
+        self.inventory_panel = InventoryPanel(
+            50, 120, self.inventory,
+            on_item_click=self.on_inventory_item_click,
+            on_item_right_click=self.on_inventory_item_right_click
+        )
+        
+        self.storage_panel = StoragePanel(
+            470, 120, self.storage,
+            on_item_click=self.on_storage_item_click
+        )
+        
+        self.message = ""
+        self.message_timer = 0
+        self.message_duration = 120
+        
+        self.selected_inventory_item = None
+        self.selected_storage_item = None
+    
+    def _load_player_data(self):
+        from game.items import Inventory, Storage
+        self.player_data = self.db.get_player()
+        self.inventory = Inventory(self.db)
+        self.storage = Storage(self.db)
+    
+    def go_back(self):
+        self.next_scene = "level_select"
+    
+    def on_inventory_item_click(self, inv_item, slot_index):
+        self.selected_inventory_item = inv_item
+        self.selected_storage_item = None
+        self._show_message(f"已选择 {inv_item.item.name}，点击仓库空格存入")
+    
+    def on_inventory_item_right_click(self, inv_item, slot_index):
+        result = self.db.move_to_storage(1, inv_item.inventory_id, inv_item.quantity)
+        if result.get('success', False):
+            self._load_player_data()
+            self.inventory_panel.inventory = self.inventory
+            self.storage_panel.storage = self.storage
+            self.selected_inventory_item = None
+            self._show_message(f"已存入 {inv_item.item.name}")
+        else:
+            self._show_message(result.get('message', '存入失败'))
+    
+    def on_storage_item_click(self, storage_item, slot_index):
+        result = self.db.move_from_storage(1, storage_item.storage_id, storage_item.quantity)
+        if result.get('success', False):
+            self._load_player_data()
+            self.inventory_panel.inventory = self.inventory
+            self.storage_panel.storage = self.storage
+            self.selected_storage_item = None
+            self._show_message(f"已取出 {storage_item.item.name}")
+        else:
+            self._show_message(result.get('message', '取出失败'))
+    
+    def _show_message(self, message: str):
+        self.message = message
+        self.message_timer = self.message_duration
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.back_button.handle_event(event, mouse_pos)
+            
+            self.inventory_panel.handle_event(event, mouse_pos)
+            self.storage_panel.handle_event(event, mouse_pos)
+            
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.go_back()
+    
+    def update(self, dt):
+        if self.message_timer > 0:
+            self.message_timer -= 1
+    
+    def draw(self, surface):
+        surface.fill((25, 25, 35))
+        
+        title_text = "仓库管理"
+        title_surface = self.title_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 50))
+        surface.blit(title_surface, title_rect)
+        
+        inv_bg_rect = pygame.Rect(40, 110, 360, 460)
+        pygame.draw.rect(surface, (35, 35, 50), inv_bg_rect)
+        pygame.draw.rect(surface, (100, 150, 200), inv_bg_rect, 2)
+        
+        inv_title = font_manager.get_font(28).render("背包", True, (100, 150, 200))
+        surface.blit(inv_title, (180, 85))
+        
+        inv_empty = self.inventory.get_empty_slot_count()
+        inv_total = self.inventory.max_slots
+        inv_count = f"空格: {inv_empty}/{inv_total}"
+        inv_count_surface = self.info_font.render(inv_count, True, GRAY)
+        surface.blit(inv_count_surface, (330, 88))
+        
+        storage_bg_rect = pygame.Rect(460, 110, 360, 530)
+        pygame.draw.rect(surface, (35, 35, 50), storage_bg_rect)
+        pygame.draw.rect(surface, (200, 150, 100), storage_bg_rect, 2)
+        
+        storage_title = font_manager.get_font(28).render("仓库", True, (200, 150, 100))
+        surface.blit(storage_title, (600, 85))
+        
+        storage_empty = self.storage.get_empty_slot_count()
+        storage_total = self.storage.max_slots
+        storage_count = f"空格: {storage_empty}/{storage_total}"
+        storage_count_surface = self.info_font.render(storage_count, True, GRAY)
+        surface.blit(storage_count_surface, (750, 88))
+        
+        self.inventory_panel.draw(surface)
+        self.storage_panel.draw(surface)
+        
+        help_text1 = "背包: 右键存入仓库"
+        help_text2 = "仓库: 点击取出到背包"
+        help_surface1 = self.small_font.render(help_text1, True, GRAY)
+        help_surface2 = self.small_font.render(help_text2, True, GRAY)
+        surface.blit(help_surface1, (60, 590))
+        surface.blit(help_surface2, (480, 660))
+        
+        arrow_surface = self.info_font.render("→ 存入", True, GOLD)
+        surface.blit(arrow_surface, (415, 350))
+        
+        if self.message_timer > 0 and self.message:
+            alpha = 255
+            if self.message_timer < 30:
+                alpha = int(255 * (self.message_timer / 30))
+            
+            msg_font = font_manager.get_font(24)
+            msg_surface = msg_font.render(self.message, True, GOLD)
+            msg_surface.set_alpha(alpha)
+            msg_rect = msg_surface.get_rect(center=(SCREEN_WIDTH // 2, 620))
             surface.blit(msg_surface, msg_rect)
         
         self.back_button.draw(surface)
@@ -1322,6 +1387,11 @@ class LevelSelectScene(Scene):
         self.back_button = Button(
             50, 50, 120, 40, "返回",
             callback=self.go_back
+        )
+        
+        self.storage_button = Button(
+            710, 50, 120, 40, "仓库",
+            callback=self.go_storage
         )
         
         self.levels = []
@@ -1451,11 +1521,15 @@ class LevelSelectScene(Scene):
     def go_back(self):
         self.next_scene = "main_menu"
     
+    def go_storage(self):
+        self.next_scene = "storage"
+    
     def handle_events(self, events):
         mouse_pos = pygame.mouse.get_pos()
         
         for event in events:
             self.back_button.handle_event(event, mouse_pos)
+            self.storage_button.handle_event(event, mouse_pos)
             
             if event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:
@@ -1556,6 +1630,7 @@ class LevelSelectScene(Scene):
         self._draw_map_controls(surface)
         
         self.back_button.draw(surface)
+        self.storage_button.draw(surface)
         
         self._draw_chapter_info(surface)
     
