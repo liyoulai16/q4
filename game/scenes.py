@@ -12,6 +12,8 @@ from game.ui import HUD, Button
 from game.cutscene import CutsceneManager
 from game.font_manager import font_manager
 from game.sprite_manager import sprite_manager
+from game.items import DropManager
+from game.inventory_ui import DropNotification
 from data.database import Database
 
 class Projectile:
@@ -236,6 +238,11 @@ class GameScene(Scene):
         
         self.projectiles: List[Projectile] = []
         self.explosions: List[Explosion] = []
+        
+        self.drop_manager = DropManager(self.db)
+        self.drop_notification = DropNotification()
+        
+        self.dead_enemies: List[Enemy] = []
     
     def _spawn_enemies(self):
         for i, spawn in enumerate(self.level.enemy_spawns):
@@ -251,6 +258,10 @@ class GameScene(Scene):
                     self.is_paused = not self.is_paused
                     if self.is_paused:
                         self.next_scene = "pause"
+                
+                if event.key == pygame.K_i:
+                    self.is_paused = True
+                    self.next_scene = "inventory"
                 
                 if event.key == pygame.K_1:
                     self._use_skill(0)
@@ -366,6 +377,8 @@ class GameScene(Scene):
         
         if self.level.check_goal(self.player) and len(self.enemies) == 0:
             self._complete_level()
+        
+        self.drop_notification.update()
     
     def _check_collisions(self):
         for enemy in self.enemies:
@@ -400,7 +413,7 @@ class GameScene(Scene):
                     self.hud.add_damage_number(proj.damage, screen_x, screen_y)
                     
                     if enemy.current_hp <= 0:
-                        self.player.add_exp(enemy.exp_reward)
+                        self._handle_enemy_death(enemy)
                     
                     break
     
@@ -426,7 +439,7 @@ class GameScene(Scene):
                     self.hud.add_damage_number(damage, screen_x, screen_y)
                     
                     if enemy.current_hp <= 0:
-                        self.player.add_exp(enemy.exp_reward)
+                        self._handle_enemy_death(enemy)
         
         for enemy in self.enemies:
             if enemy.is_dead:
@@ -438,6 +451,35 @@ class GameScene(Scene):
                     screen_x = self.player.rect.centerx - self.level.camera_x
                     screen_y = self.player.rect.centery
                     self.hud.add_damage_number(enemy.attack_power, screen_x, screen_y)
+    
+    def _handle_enemy_death(self, enemy):
+        import random
+        
+        self.player.add_exp(enemy.exp_reward)
+        
+        self.db.update_player(
+            1,
+            gold=self.player.data.get('gold', 0) + enemy.gold_reward
+        )
+        self.player.data = self.db.get_player(1) or self.player.data
+        
+        enemy_data = enemy.data
+        enemy_level = enemy_data.get('level', 1)
+        enemy_name = enemy_data.get('name', '普通敌人')
+        
+        enemy_id = 1
+        if enemy_name == '精英怪':
+            enemy_id = 2
+        elif enemy_name == '森林守护者':
+            enemy_id = 3
+        
+        drops = self.drop_manager.roll_drops(enemy_id)
+        
+        if drops:
+            for drop in drops:
+                self.player.inventory.add_item(drop['item_id'], drop['quantity'])
+            
+            self.drop_notification.add_drops(drops)
     
     def _complete_level(self):
         levels = self.db.get_levels()
@@ -479,6 +521,8 @@ class GameScene(Scene):
             )
         
         self.hud.draw(surface)
+        
+        self.drop_notification.draw(surface)
 
 class PauseScene(Scene):
     def __init__(self, game):
@@ -489,8 +533,8 @@ class PauseScene(Scene):
         center_x = SCREEN_WIDTH // 2
         button_width = 250
         button_height = 60
-        start_y = 300
-        button_spacing = 80
+        start_y = 250
+        button_spacing = 70
         
         self.resume_button = Button(
             center_x - button_width // 2, start_y,
@@ -498,22 +542,31 @@ class PauseScene(Scene):
             callback=self.resume_game
         )
         
-        self.skill_button = Button(
+        self.inventory_button = Button(
             center_x - button_width // 2, start_y + button_spacing,
+            button_width, button_height, "背包/装备",
+            callback=self.show_inventory
+        )
+        
+        self.skill_button = Button(
+            center_x - button_width // 2, start_y + button_spacing * 2,
             button_width, button_height, "技能列表",
             callback=self.show_skills
         )
         
         self.menu_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 2,
+            center_x - button_width // 2, start_y + button_spacing * 3,
             button_width, button_height, "返回主菜单",
             callback=self.return_to_menu
         )
         
-        self.buttons = [self.resume_button, self.skill_button, self.menu_button]
+        self.buttons = [self.resume_button, self.inventory_button, self.skill_button, self.menu_button]
     
     def resume_game(self):
         self.next_scene = "game"
+    
+    def show_inventory(self):
+        self.next_scene = "inventory"
     
     def show_skills(self):
         self.next_scene = "skill_menu"
@@ -983,6 +1036,275 @@ class SkillMenuScene(Scene):
                 stats_text = f"伤害: {damage} | 消耗MP: {mp_cost} | 冷却: {cooldown}秒"
                 stats_surface = self.desc_font.render(stats_text, True, (150, 200, 255))
                 surface.blit(stats_surface, (120, y + 75))
+        
+        self.back_button.draw(surface)
+
+
+class InventoryScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        from game.items import Inventory, EquipmentManager, Equipment, Consumable, Storage
+        from game.inventory_ui import InventoryPanel, EquipmentPanel, StoragePanel
+        
+        self.title_font = font_manager.get_font(48)
+        self.info_font = font_manager.get_font(20)
+        self.tab_font = font_manager.get_font(24)
+        
+        self.back_button = Button(
+            50, 50, 120, 40, "返回",
+            callback=self.go_back
+        )
+        
+        self.current_tab = 0
+        self.tab_names = ["背包", "仓库"]
+        self.tab_buttons = []
+        
+        tab_x = 350
+        tab_width = 100
+        tab_height = 40
+        for i, name in enumerate(self.tab_names):
+            btn = Button(
+                tab_x + i * (tab_width + 10), 70,
+                tab_width, tab_height, name,
+                font_size=24,
+                callback=lambda idx=i: self._switch_tab(idx)
+            )
+            self.tab_buttons.append(btn)
+        
+        self.player = None
+        self.inventory = None
+        self.equipment_manager = None
+        self.storage = None
+        self._load_player_data()
+        
+        self.inventory_panel = InventoryPanel(
+            350, 120, self.inventory,
+            on_item_click=self.on_inventory_item_click,
+            on_item_right_click=self.on_inventory_item_right_click
+        )
+        
+        self.equipment_panel = EquipmentPanel(
+            80, 120, self.equipment_manager,
+            on_slot_click=self.on_equipment_slot_click
+        )
+        
+        self.storage_panel = StoragePanel(
+            350, 120, self.storage,
+            on_item_click=self.on_storage_item_click
+        )
+        
+        self.message = ""
+        self.message_timer = 0
+        self.message_duration = 120
+        
+        self.selected_item = None
+        self.selected_source = None
+    
+    def _load_player_data(self):
+        from game.items import Inventory, EquipmentManager, Storage
+        self.player_data = self.db.get_player()
+        self.inventory = Inventory(self.db)
+        self.equipment_manager = EquipmentManager(self.db)
+        self.storage = Storage(self.db)
+    
+    def _switch_tab(self, index):
+        self.current_tab = index
+        self.selected_item = None
+        self.selected_source = None
+    
+    def go_back(self):
+        self.next_scene = "pause"
+    
+    def on_inventory_item_click(self, inv_item, slot_index):
+        from game.items import Equipment
+        
+        if self.current_tab == 0:
+            if isinstance(inv_item.item, Equipment):
+                result = self.equipment_manager.equip(inv_item.inventory_id, self.player_data.get('level', 1))
+                if result.get('success', False):
+                    self._show_message(f"装备了 {inv_item.item.name}")
+                else:
+                    self._show_message(result.get('message', '装备失败'))
+            else:
+                self.selected_item = inv_item
+                self.selected_source = 'inventory'
+                self._show_message(f"已选择 {inv_item.item.name}，点击仓库存入")
+        else:
+            pass
+    
+    def on_inventory_item_right_click(self, inv_item, slot_index):
+        from game.items import Consumable
+        if isinstance(inv_item.item, Consumable):
+            if inv_item.item.can_use(in_battle=False):
+                effect_type = inv_item.item.effect_type.lower()
+                if effect_type == 'heal_hp':
+                    if self.player_data.get('current_hp', 0) >= self.player_data.get('max_hp', 100):
+                        self._show_message("生命值已满")
+                    else:
+                        new_hp = min(self.player_data.get('max_hp', 100), 
+                                    self.player_data.get('current_hp', 0) + inv_item.item.effect_value)
+                        self.db.update_player(1, current_hp=new_hp)
+                        self.player_data['current_hp'] = new_hp
+                        self.inventory.remove_item(inv_item.inventory_id, 1)
+                        self._show_message(f"使用了 {inv_item.item.name}，恢复了 {inv_item.item.effect_value} 点生命值")
+                elif effect_type == 'restore_mp':
+                    if self.player_data.get('current_mp', 0) >= self.player_data.get('max_mp', 50):
+                        self._show_message("魔法值已满")
+                    else:
+                        new_mp = min(self.player_data.get('max_mp', 50),
+                                    self.player_data.get('current_mp', 0) + inv_item.item.effect_value)
+                        self.db.update_player(1, current_mp=new_mp)
+                        self.player_data['current_mp'] = new_mp
+                        self.inventory.remove_item(inv_item.inventory_id, 1)
+                        self._show_message(f"使用了 {inv_item.item.name}，恢复了 {inv_item.item.effect_value} 点魔法值")
+            else:
+                self._show_message("无法在此时使用该物品")
+        else:
+            if self.current_tab == 0:
+                result = self.db.move_to_storage(1, inv_item.inventory_id, inv_item.quantity)
+                if result.get('success', False):
+                    self._load_player_data()
+                    self.inventory_panel.inventory = self.inventory
+                    self.storage_panel.storage = self.storage
+                    self._show_message(f"已存入 {inv_item.item.name}")
+                else:
+                    self._show_message(result.get('message', '存入失败'))
+    
+    def on_storage_item_click(self, storage_item, slot_index):
+        if self.current_tab == 1:
+            result = self.db.move_from_storage(1, storage_item.inventory_id, storage_item.quantity)
+            if result.get('success', False):
+                self._load_player_data()
+                self.inventory_panel.inventory = self.inventory
+                self.storage_panel.storage = self.storage
+                self._show_message(f"已取出 {storage_item.item.name}")
+            else:
+                self._show_message(result.get('message', '取出失败'))
+    
+    def on_equipment_slot_click(self, slot_type, inv_item):
+        result = self.equipment_manager.unequip(slot_type)
+        if result.get('success', False):
+            self._show_message(f"卸下了 {inv_item.item.name}")
+        else:
+            self._show_message(result.get('message', '卸下失败'))
+    
+    def _show_message(self, message: str):
+        self.message = message
+        self.message_timer = self.message_duration
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.back_button.handle_event(event, mouse_pos)
+            
+            for btn in self.tab_buttons:
+                btn.handle_event(event, mouse_pos)
+            
+            if self.current_tab == 0:
+                self.inventory_panel.handle_event(event, mouse_pos)
+            else:
+                self.storage_panel.handle_event(event, mouse_pos)
+            
+            self.equipment_panel.handle_event(event, mouse_pos)
+            
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE or event.key == pygame.K_i:
+                    self.go_back()
+    
+    def update(self, dt):
+        if self.message_timer > 0:
+            self.message_timer -= 1
+    
+    def draw(self, surface):
+        surface.fill((25, 25, 35))
+        
+        title_text = "背包与仓库"
+        title_surface = self.title_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 30))
+        surface.blit(title_surface, title_rect)
+        
+        for i, btn in enumerate(self.tab_buttons):
+            if i == self.current_tab:
+                btn.pressed = True
+            else:
+                btn.pressed = False
+            btn.draw(surface)
+        
+        pygame.draw.rect(surface, (35, 35, 50), (60, 110, 200, 380))
+        pygame.draw.rect(surface, WHITE, (60, 110, 200, 380), 2)
+        
+        eq_title = font_manager.get_font(24).render("装备", True, LIGHT_GRAY)
+        surface.blit(eq_title, (130, 85))
+        
+        stats_y = 520
+        stats = self.equipment_manager.get_total_stats()
+        
+        stat_texts = [
+            f"装备加成:",
+            f"  攻击: +{stats['attack']}",
+            f"  防御: +{stats['defense']}",
+            f"  生命: +{stats['hp']}",
+            f"  魔法: +{stats['mp']}",
+            f"  速度: +{stats['speed']}",
+            f"  暴击: +{int(stats['critical'] * 100)}%",
+        ]
+        
+        for i, text in enumerate(stat_texts):
+            text_surface = self.info_font.render(text, True, LIGHT_GRAY)
+            surface.blit(text_surface, (80, stats_y + i * 22))
+        
+        if self.current_tab == 0:
+            pygame.draw.rect(surface, (35, 35, 50), (330, 110, 470, 300))
+            pygame.draw.rect(surface, WHITE, (330, 110, 470, 300), 2)
+            
+            inv_title = font_manager.get_font(24).render("物品", True, LIGHT_GRAY)
+            surface.blit(inv_title, (540, 85))
+            
+            empty_slots = self.inventory.get_empty_slot_count()
+            total_slots = self.inventory.max_slots
+            count_text = f"空格: {empty_slots}/{total_slots}"
+            count_surface = self.info_font.render(count_text, True, GRAY)
+            surface.blit(count_surface, (700, 87))
+            
+            help_text = "提示: 右键物品存入仓库 | 左键装备使用"
+            help_surface = self.info_font.render(help_text, True, GRAY)
+            surface.blit(help_surface, (350, 430))
+            
+            self.inventory_panel.draw(surface)
+        else:
+            pygame.draw.rect(surface, (35, 35, 50), (330, 110, 470, 400))
+            pygame.draw.rect(surface, WHITE, (330, 110, 470, 400), 2)
+            
+            storage_title = font_manager.get_font(24).render("仓库", True, LIGHT_GRAY)
+            surface.blit(storage_title, (540, 85))
+            
+            empty_slots = self.storage.get_empty_slot_count()
+            total_slots = self.storage.max_slots
+            count_text = f"空格: {empty_slots}/{total_slots}"
+            count_surface = self.info_font.render(count_text, True, GRAY)
+            surface.blit(count_surface, (700, 87))
+            
+            help_text = "提示: 点击物品取出到背包"
+            help_surface = self.info_font.render(help_text, True, GRAY)
+            surface.blit(help_surface, (350, 530))
+            
+            self.storage_panel.draw(surface)
+        
+        self.equipment_panel.draw(surface)
+        
+        if self.message_timer > 0 and self.message:
+            alpha = 255
+            if self.message_timer < 30:
+                alpha = int(255 * (self.message_timer / 30))
+            
+            msg_font = font_manager.get_font(28)
+            msg_surface = msg_font.render(self.message, True, GOLD)
+            msg_surface.set_alpha(alpha)
+            msg_rect = msg_surface.get_rect(center=(SCREEN_WIDTH // 2, 600))
+            surface.blit(msg_surface, msg_rect)
         
         self.back_button.draw(surface)
 

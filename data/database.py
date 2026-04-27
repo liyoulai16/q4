@@ -164,6 +164,102 @@ class Database:
                 )
             ''')
             
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    item_type TEXT NOT NULL DEFAULT 'material',
+                    rarity TEXT NOT NULL DEFAULT 'common',
+                    icon TEXT,
+                    stackable INTEGER NOT NULL DEFAULT 1,
+                    max_stack INTEGER NOT NULL DEFAULT 99,
+                    sell_price INTEGER NOT NULL DEFAULT 0,
+                    buy_price INTEGER NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS equipment (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    item_id INTEGER NOT NULL,
+                    slot_type TEXT NOT NULL,
+                    attack_bonus INTEGER NOT NULL DEFAULT 0,
+                    defense_bonus INTEGER NOT NULL DEFAULT 0,
+                    hp_bonus INTEGER NOT NULL DEFAULT 0,
+                    mp_bonus INTEGER NOT NULL DEFAULT 0,
+                    speed_bonus INTEGER NOT NULL DEFAULT 0,
+                    critical_bonus REAL NOT NULL DEFAULT 0.0,
+                    level_requirement INTEGER NOT NULL DEFAULT 1,
+                    FOREIGN KEY (item_id) REFERENCES items (id)
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS consumables (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    item_id INTEGER NOT NULL,
+                    effect_type TEXT NOT NULL,
+                    effect_value INTEGER NOT NULL DEFAULT 0,
+                    duration REAL NOT NULL DEFAULT 0.0,
+                    can_use_in_battle INTEGER NOT NULL DEFAULT 1,
+                    can_use_outside_battle INTEGER NOT NULL DEFAULT 1,
+                    FOREIGN KEY (item_id) REFERENCES items (id)
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS player_inventory (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    player_id INTEGER NOT NULL,
+                    item_id INTEGER NOT NULL,
+                    quantity INTEGER NOT NULL DEFAULT 1,
+                    slot_index INTEGER NOT NULL DEFAULT 0,
+                    FOREIGN KEY (player_id) REFERENCES players (id),
+                    FOREIGN KEY (item_id) REFERENCES items (id),
+                    UNIQUE (player_id, slot_index)
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS player_equipment (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    player_id INTEGER NOT NULL,
+                    slot_type TEXT NOT NULL,
+                    inventory_item_id INTEGER,
+                    FOREIGN KEY (player_id) REFERENCES players (id),
+                    FOREIGN KEY (inventory_item_id) REFERENCES player_inventory (id),
+                    UNIQUE (player_id, slot_type)
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS player_storage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    player_id INTEGER NOT NULL,
+                    item_id INTEGER NOT NULL,
+                    quantity INTEGER NOT NULL DEFAULT 1,
+                    slot_index INTEGER NOT NULL DEFAULT 0,
+                    FOREIGN KEY (player_id) REFERENCES players (id),
+                    FOREIGN KEY (item_id) REFERENCES items (id),
+                    UNIQUE (player_id, slot_index)
+                )
+            ''')
+            
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS enemy_drops (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    enemy_id INTEGER NOT NULL,
+                    item_id INTEGER NOT NULL,
+                    drop_chance REAL NOT NULL DEFAULT 0.1,
+                    min_quantity INTEGER NOT NULL DEFAULT 1,
+                    max_quantity INTEGER NOT NULL DEFAULT 1,
+                    FOREIGN KEY (enemy_id) REFERENCES enemies (id),
+                    FOREIGN KEY (item_id) REFERENCES items (id)
+                )
+            ''')
+            
             cursor.execute("SELECT COUNT(*) FROM skills")
             if cursor.fetchone()[0] == 0:
                 self._insert_default_skills(cursor)
@@ -305,6 +401,120 @@ class Database:
             INSERT INTO game_progress (player_id, current_chapter_id, current_level_id)
             VALUES (1, 1, 1)
         ''')
+        
+        self._insert_default_items(cursor)
+        self._init_player_equipment_slots(cursor)
+    
+    def _insert_default_items(self, cursor):
+        items = [
+            ("小型生命药水", "恢复30点生命值", "consumable", "common", None, 1, 99, 5, 15),
+            ("中型生命药水", "恢复60点生命值", "consumable", "uncommon", None, 1, 99, 15, 40),
+            ("大型生命药水", "恢复100点生命值", "consumable", "rare", None, 1, 99, 40, 100),
+            ("小型魔法药水", "恢复20点魔法值", "consumable", "common", None, 1, 99, 8, 20),
+            ("中型魔法药水", "恢复40点魔法值", "consumable", "uncommon", None, 1, 99, 20, 50),
+            ("大型魔法药水", "恢复80点魔法值", "consumable", "rare", None, 1, 99, 50, 120),
+            ("铁剑", "普通的铁剑，攻击+5", "equipment", "common", None, 0, 1, 10, 30),
+            ("钢剑", "精钢打造的剑，攻击+12", "equipment", "uncommon", None, 0, 1, 30, 80),
+            ("烈焰之刃", "附魔火焰的魔法剑，攻击+25", "equipment", "rare", None, 0, 1, 100, 300),
+            ("星辰之剑", "传说中的守护者武器，攻击+50", "equipment", "epic", None, 0, 1, 500, 1500),
+            ("布甲", "普通的布甲，防御+3", "equipment", "common", None, 0, 1, 8, 25),
+            ("皮甲", "皮革制成的护甲，防御+8", "equipment", "uncommon", None, 0, 1, 25, 70),
+            ("锁子甲", "金属锁环编织的护甲，防御+15", "equipment", "rare", None, 0, 1, 80, 250),
+            ("守护者铠甲", "传说中的护甲，防御+30", "equipment", "epic", None, 0, 1, 400, 1200),
+            ("铁质头盔", "普通的铁头盔，防御+2", "equipment", "common", None, 0, 1, 5, 15),
+            ("钢质头盔", "精钢头盔，防御+5", "equipment", "uncommon", None, 0, 1, 20, 60),
+            ("魔法头盔", "附魔的头盔，防御+10，MP+20", "equipment", "rare", None, 0, 1, 70, 200),
+            ("皮靴", "普通的皮靴，速度+1", "equipment", "common", None, 0, 1, 6, 18),
+            ("轻甲靴", "轻便的靴子，速度+3", "equipment", "uncommon", None, 0, 1, 18, 50),
+            ("疾风之靴", "魔法靴子，速度+5，HP+30", "equipment", "rare", None, 0, 1, 60, 180),
+            ("铜戒指", "普通的戒指，攻击+1", "equipment", "common", None, 0, 1, 10, 30),
+            ("银戒指", "银制戒指，攻击+3，防御+2", "equipment", "uncommon", None, 0, 1, 35, 100),
+            ("星辰戒指", "魔法戒指，全属性+5", "equipment", "rare", None, 0, 1, 150, 450),
+            ("怪物碎片", "普通怪物掉落的碎片", "material", "common", None, 1, 99, 2, 5),
+            ("黑暗结晶", "黑暗力量的结晶", "material", "uncommon", None, 1, 99, 10, 25),
+            ("虚空精华", "稀有的虚空物质", "material", "rare", None, 1, 99, 50, 150),
+            ("古老卷轴", "记载着古老知识的卷轴", "material", "uncommon", None, 1, 99, 15, 40),
+        ]
+        cursor.executemany('''
+            INSERT INTO items (name, description, item_type, rarity, icon, stackable, max_stack, sell_price, buy_price)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', items)
+        
+        consumables = [
+            (1, "heal_hp", 30, 0.0, 1, 1),
+            (2, "heal_hp", 60, 0.0, 1, 1),
+            (3, "heal_hp", 100, 0.0, 1, 1),
+            (4, "restore_mp", 20, 0.0, 1, 1),
+            (5, "restore_mp", 40, 0.0, 1, 1),
+            (6, "restore_mp", 80, 0.0, 1, 1),
+        ]
+        cursor.executemany('''
+            INSERT INTO consumables (item_id, effect_type, effect_value, duration, can_use_in_battle, can_use_outside_battle)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', consumables)
+        
+        equipment = [
+            (7, "weapon", 5, 0, 0, 0, 0, 0.0, 1),
+            (8, "weapon", 12, 0, 0, 0, 0, 0.05, 2),
+            (9, "weapon", 25, 0, 0, 0, 0, 0.1, 5),
+            (10, "weapon", 50, 0, 20, 20, 0, 0.15, 10),
+            (11, "armor", 0, 3, 0, 0, 0, 0.0, 1),
+            (12, "armor", 0, 8, 20, 0, 0, 0.0, 3),
+            (13, "armor", 0, 15, 50, 0, 0, 0.05, 6),
+            (14, "armor", 0, 30, 100, 50, 0, 0.1, 15),
+            (15, "helmet", 0, 2, 0, 0, 0, 0.0, 1),
+            (16, "helmet", 0, 5, 10, 0, 0, 0.0, 3),
+            (17, "helmet", 0, 10, 0, 20, 0, 0.05, 8),
+            (18, "boots", 0, 0, 0, 0, 1, 0.0, 1),
+            (19, "boots", 0, 0, 0, 0, 3, 0.0, 3),
+            (20, "boots", 0, 0, 30, 0, 5, 0.05, 7),
+            (21, "accessory", 1, 0, 0, 0, 0, 0.0, 1),
+            (22, "accessory", 3, 2, 0, 0, 0, 0.03, 5),
+            (23, "accessory", 5, 5, 20, 20, 2, 0.08, 12),
+        ]
+        cursor.executemany('''
+            INSERT INTO equipment (item_id, slot_type, attack_bonus, defense_bonus, hp_bonus, mp_bonus, speed_bonus, critical_bonus, level_requirement)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', equipment)
+        
+        enemies = [
+            ("小兵", 1, 50, 5, 2, 3, 20, 10, "basic", None),
+            ("精英怪", 3, 100, 10, 5, 4, 50, 25, "aggressive", None),
+            ("森林守护者", 5, 200, 15, 8, 5, 100, 50, "boss", None),
+        ]
+        cursor.executemany('''
+            INSERT INTO enemies (name, level, max_hp, attack, defense, speed, exp_reward, gold_reward, ai_type, sprite_image)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', enemies)
+        
+        drops = [
+            (1, 1, 0.4, 1, 2),
+            (1, 4, 0.3, 1, 1),
+            (1, 24, 0.5, 1, 3),
+            (2, 2, 0.2, 1, 1),
+            (2, 5, 0.15, 1, 1),
+            (2, 7, 0.1, 1, 1),
+            (2, 11, 0.1, 1, 1),
+            (2, 25, 0.4, 1, 2),
+            (3, 3, 0.1, 1, 1),
+            (3, 6, 0.1, 1, 1),
+            (3, 8, 0.15, 1, 1),
+            (3, 12, 0.15, 1, 1),
+            (3, 26, 0.3, 1, 2),
+            (3, 27, 0.1, 1, 1),
+        ]
+        cursor.executemany('''
+            INSERT INTO enemy_drops (enemy_id, item_id, drop_chance, min_quantity, max_quantity)
+            VALUES (?, ?, ?, ?, ?)
+        ''', drops)
+    
+    def _init_player_equipment_slots(self, cursor):
+        slots = ['weapon', 'armor', 'helmet', 'boots', 'accessory1', 'accessory2']
+        for slot in slots:
+            cursor.execute('''
+                INSERT INTO player_equipment (player_id, slot_type)
+                VALUES (1, ?)
+            ''', (slot,))
     
     def get_player(self, player_id: int = 1) -> Optional[Dict[str, Any]]:
         with self.get_connection() as conn:
@@ -454,3 +664,449 @@ class Database:
             cursor.execute(f"UPDATE game_progress SET {', '.join(fields)} WHERE player_id = ?", values)
             conn.commit()
             return cursor.rowcount > 0
+    
+    def get_all_items(self) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM items")
+            return [dict(row) for row in cursor.fetchall()]
+    
+    def get_item(self, item_id: int) -> Optional[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM items WHERE id = ?", (item_id,))
+            row = cursor.fetchone()
+            if not row:
+                return None
+            item = dict(row)
+            
+            if item['item_type'] == 'equipment':
+                cursor.execute("SELECT * FROM equipment WHERE item_id = ?", (item_id,))
+                eq_row = cursor.fetchone()
+                if eq_row:
+                    item.update(dict(eq_row))
+            elif item['item_type'] == 'consumable':
+                cursor.execute("SELECT * FROM consumables WHERE item_id = ?", (item_id,))
+                cons_row = cursor.fetchone()
+                if cons_row:
+                    item.update(dict(cons_row))
+            
+            return item
+    
+    def get_player_inventory(self, player_id: int = 1) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT pi.id as inventory_id, pi.item_id, pi.quantity, pi.slot_index, i.*
+                FROM player_inventory pi
+                JOIN items i ON pi.item_id = i.id
+                WHERE pi.player_id = ?
+                ORDER BY pi.slot_index
+            ''', (player_id,))
+            return [dict(row) for row in cursor.fetchall()]
+    
+    def add_item_to_inventory(self, player_id: int, item_id: int, quantity: int = 1) -> bool:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute("SELECT * FROM items WHERE id = ?", (item_id,))
+            item = cursor.fetchone()
+            if not item:
+                return False
+            
+            item_dict = dict(item)
+            stackable = item_dict['stackable']
+            max_stack = item_dict['max_stack']
+            
+            if stackable:
+                cursor.execute('''
+                    SELECT pi.id, pi.quantity FROM player_inventory pi
+                    WHERE pi.player_id = ? AND pi.item_id = ?
+                ''', (player_id, item_id))
+                existing = cursor.fetchone()
+                
+                if existing:
+                    new_quantity = existing['quantity'] + quantity
+                    if new_quantity <= max_stack:
+                        cursor.execute('''
+                            UPDATE player_inventory SET quantity = ? WHERE id = ?
+                        ''', (new_quantity, existing['id']))
+                    else:
+                        cursor.execute('''
+                            UPDATE player_inventory SET quantity = ? WHERE id = ?
+                        ''', (max_stack, existing['id']))
+                        remaining = new_quantity - max_stack
+                        self._add_to_empty_slot(cursor, player_id, item_id, remaining, max_stack)
+                else:
+                    self._add_to_empty_slot(cursor, player_id, item_id, min(quantity, max_stack), max_stack)
+                    remaining = quantity - min(quantity, max_stack)
+                    if remaining > 0:
+                        self._add_to_empty_slot(cursor, player_id, item_id, remaining, max_stack)
+            else:
+                for _ in range(quantity):
+                    self._add_to_empty_slot(cursor, player_id, item_id, 1, 1)
+            
+            conn.commit()
+            return True
+    
+    def _add_to_empty_slot(self, cursor, player_id: int, item_id: int, quantity: int, max_stack: int) -> bool:
+        cursor.execute('''
+            SELECT slot_index FROM player_inventory 
+            WHERE player_id = ? 
+            ORDER BY slot_index
+        ''', (player_id,))
+        occupied_slots = set(row['slot_index'] for row in cursor.fetchall())
+        
+        max_inventory_slots = 40
+        slot_index = 0
+        for i in range(max_inventory_slots):
+            if i not in occupied_slots:
+                slot_index = i
+                break
+        else:
+            if occupied_slots:
+                slot_index = max(occupied_slots) + 1
+            else:
+                slot_index = 0
+        
+        cursor.execute('''
+            INSERT INTO player_inventory (player_id, item_id, quantity, slot_index)
+            VALUES (?, ?, ?, ?)
+        ''', (player_id, item_id, quantity, slot_index))
+        return True
+    
+    def remove_item_from_inventory(self, player_id: int, inventory_id: int, quantity: int = 1) -> bool:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT * FROM player_inventory WHERE id = ? AND player_id = ?
+            ''', (inventory_id, player_id))
+            item = cursor.fetchone()
+            
+            if not item:
+                return False
+            
+            if item['quantity'] <= quantity:
+                cursor.execute("DELETE FROM player_inventory WHERE id = ?", (inventory_id,))
+            else:
+                cursor.execute('''
+                    UPDATE player_inventory SET quantity = quantity - ? WHERE id = ?
+                ''', (quantity, inventory_id))
+            
+            conn.commit()
+            return True
+    
+    def get_player_equipment(self, player_id: int = 1) -> Dict[str, Optional[Dict[str, Any]]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT pe.slot_type, pe.inventory_item_id, pi.item_id, pi.quantity, i.*, eq.*
+                FROM player_equipment pe
+                LEFT JOIN player_inventory pi ON pe.inventory_item_id = pi.id
+                LEFT JOIN items i ON pi.item_id = i.id
+                LEFT JOIN equipment eq ON i.id = eq.item_id
+                WHERE pe.player_id = ?
+            ''', (player_id,))
+            
+            equipment = {}
+            for row in cursor.fetchall():
+                row_dict = dict(row)
+                equipment[row_dict['slot_type']] = row_dict if row_dict['item_id'] else None
+            
+            return equipment
+    
+    def equip_item(self, player_id: int, inventory_id: int) -> Dict[str, Any]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT pi.*, i.*, eq.slot_type as eq_slot_type
+                FROM player_inventory pi
+                JOIN items i ON pi.item_id = i.id
+                LEFT JOIN equipment eq ON i.id = eq.item_id
+                WHERE pi.id = ? AND pi.player_id = ?
+            ''', (inventory_id, player_id))
+            
+            item = cursor.fetchone()
+            if not item:
+                return {'success': False, 'message': '物品不存在'}
+            
+            item_dict = dict(item)
+            
+            if item_dict['item_type'] != 'equipment':
+                return {'success': False, 'message': '该物品不能装备'}
+            
+            base_slot_type = item_dict.get('eq_slot_type', 'weapon')
+            
+            slot_type = base_slot_type
+            if base_slot_type == 'accessory':
+                cursor.execute('''
+                    SELECT slot_type FROM player_equipment 
+                    WHERE player_id = ? AND slot_type IN ('accessory1', 'accessory2')
+                    ORDER BY slot_type
+                ''', (player_id,))
+                
+                accessory_slots = cursor.fetchall()
+                available_slot = None
+                for slot in accessory_slots:
+                    cursor.execute('''
+                        SELECT inventory_item_id FROM player_equipment 
+                        WHERE player_id = ? AND slot_type = ?
+                    ''', (player_id, slot['slot_type']))
+                    result = cursor.fetchone()
+                    if result and result['inventory_item_id'] is None:
+                        available_slot = slot['slot_type']
+                        break
+                
+                if available_slot:
+                    slot_type = available_slot
+                else:
+                    slot_type = 'accessory1'
+            else:
+                slot_type = base_slot_type
+            
+            cursor.execute('''
+                SELECT * FROM player_equipment 
+                WHERE player_id = ? AND slot_type = ?
+            ''', (player_id, slot_type))
+            
+            current_eq = cursor.fetchone()
+            
+            if current_eq and current_eq['inventory_item_id']:
+                cursor.execute('''
+                    UPDATE player_equipment 
+                    SET inventory_item_id = NULL 
+                    WHERE player_id = ? AND slot_type = ?
+                ''', (player_id, slot_type))
+            
+            cursor.execute('''
+                UPDATE player_equipment 
+                SET inventory_item_id = ? 
+                WHERE player_id = ? AND slot_type = ?
+            ''', (inventory_id, player_id, slot_type))
+            
+            conn.commit()
+            return {'success': True, 'message': '装备成功', 'slot': slot_type}
+    
+    def unequip_item(self, player_id: int, slot_type: str) -> Dict[str, Any]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT * FROM player_equipment 
+                WHERE player_id = ? AND slot_type = ?
+            ''', (player_id, slot_type))
+            
+            current_eq = cursor.fetchone()
+            
+            if not current_eq or not current_eq['inventory_item_id']:
+                return {'success': False, 'message': '该槽位没有装备'}
+            
+            cursor.execute('''
+                UPDATE player_equipment 
+                SET inventory_item_id = NULL 
+                WHERE player_id = ? AND slot_type = ?
+            ''', (player_id, slot_type))
+            
+            conn.commit()
+            return {'success': True, 'message': '卸下成功'}
+    
+    def get_player_storage(self, player_id: int = 1) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT ps.id as storage_id, ps.item_id, ps.quantity, ps.slot_index, i.*
+                FROM player_storage ps
+                JOIN items i ON ps.item_id = i.id
+                WHERE ps.player_id = ?
+                ORDER BY ps.slot_index
+            ''', (player_id,))
+            return [dict(row) for row in cursor.fetchall()]
+    
+    def add_item_to_storage(self, player_id: int, item_id: int, quantity: int = 1) -> bool:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute("SELECT * FROM items WHERE id = ?", (item_id,))
+            item = cursor.fetchone()
+            if not item:
+                return False
+            
+            item_dict = dict(item)
+            stackable = item_dict['stackable']
+            max_stack = item_dict['max_stack']
+            
+            if stackable:
+                cursor.execute('''
+                    SELECT ps.id, ps.quantity FROM player_storage ps
+                    WHERE ps.player_id = ? AND ps.item_id = ?
+                ''', (player_id, item_id))
+                existing = cursor.fetchone()
+                
+                if existing:
+                    new_quantity = existing['quantity'] + quantity
+                    if new_quantity <= max_stack:
+                        cursor.execute('''
+                            UPDATE player_storage SET quantity = ? WHERE id = ?
+                        ''', (new_quantity, existing['id']))
+                    else:
+                        cursor.execute('''
+                            UPDATE player_storage SET quantity = ? WHERE id = ?
+                        ''', (max_stack, existing['id']))
+                        remaining = new_quantity - max_stack
+                        self._add_to_storage_empty_slot(cursor, player_id, item_id, remaining, max_stack)
+                else:
+                    self._add_to_storage_empty_slot(cursor, player_id, item_id, min(quantity, max_stack), max_stack)
+                    remaining = quantity - min(quantity, max_stack)
+                    if remaining > 0:
+                        self._add_to_storage_empty_slot(cursor, player_id, item_id, remaining, max_stack)
+            else:
+                for _ in range(quantity):
+                    self._add_to_storage_empty_slot(cursor, player_id, item_id, 1, 1)
+            
+            conn.commit()
+            return True
+    
+    def _add_to_storage_empty_slot(self, cursor, player_id: int, item_id: int, quantity: int, max_stack: int) -> bool:
+        cursor.execute('''
+            SELECT slot_index FROM player_storage 
+            WHERE player_id = ? 
+            ORDER BY slot_index
+        ''', (player_id,))
+        occupied_slots = set(row['slot_index'] for row in cursor.fetchall())
+        
+        max_storage_slots = 80
+        slot_index = 0
+        for i in range(max_storage_slots):
+            if i not in occupied_slots:
+                slot_index = i
+                break
+        else:
+            if occupied_slots:
+                slot_index = max(occupied_slots) + 1
+            else:
+                slot_index = 0
+        
+        cursor.execute('''
+            INSERT INTO player_storage (player_id, item_id, quantity, slot_index)
+            VALUES (?, ?, ?, ?)
+        ''', (player_id, item_id, quantity, slot_index))
+        return True
+    
+    def remove_item_from_storage(self, player_id: int, storage_id: int, quantity: int = 1) -> bool:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT * FROM player_storage WHERE id = ? AND player_id = ?
+            ''', (storage_id, player_id))
+            item = cursor.fetchone()
+            
+            if not item:
+                return False
+            
+            if item['quantity'] <= quantity:
+                cursor.execute("DELETE FROM player_storage WHERE id = ?", (storage_id,))
+            else:
+                cursor.execute('''
+                    UPDATE player_storage SET quantity = quantity - ? WHERE id = ?
+                ''', (quantity, storage_id))
+            
+            conn.commit()
+            return True
+    
+    def get_enemy_drops(self, enemy_id: int) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                SELECT ed.*, i.name, i.item_type, i.rarity
+                FROM enemy_drops ed
+                JOIN items i ON ed.item_id = i.id
+                WHERE ed.enemy_id = ?
+            ''', (enemy_id,))
+            return [dict(row) for row in cursor.fetchall()]
+    
+    def move_to_storage(self, player_id: int, inventory_id: int, quantity: int = 1) -> Dict[str, Any]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT pi.*, i.* FROM player_inventory pi
+                JOIN items i ON pi.item_id = i.id
+                WHERE pi.id = ? AND pi.player_id = ?
+            ''', (inventory_id, player_id))
+            
+            inv_item = cursor.fetchone()
+            if not inv_item:
+                return {'success': False, 'message': '物品不存在'}
+            
+            inv_item_dict = dict(inv_item)
+            item_id = inv_item_dict['item_id']
+            available_qty = inv_item_dict['quantity']
+            
+            if available_qty < quantity:
+                return {'success': False, 'message': '数量不足'}
+            
+            cursor.execute('''
+                SELECT COUNT(*) as count FROM player_storage
+                WHERE player_id = ?
+            ''', (player_id,))
+            storage_count = cursor.fetchone()['count']
+            if storage_count >= 80:
+                return {'success': False, 'message': '仓库已满'}
+            
+            if available_qty == quantity:
+                self.remove_item_from_inventory(player_id, inventory_id, quantity)
+                self.add_item_to_storage(player_id, item_id, quantity)
+            else:
+                cursor.execute('''
+                    UPDATE player_inventory SET quantity = quantity - ?
+                    WHERE id = ? AND player_id = ?
+                ''', (quantity, inventory_id, player_id))
+                self.add_item_to_storage(player_id, item_id, quantity)
+            
+            conn.commit()
+            return {'success': True, 'message': f'已存入 {quantity} 个物品'}
+    
+    def move_from_storage(self, player_id: int, storage_id: int, quantity: int = 1) -> Dict[str, Any]:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            
+            cursor.execute('''
+                SELECT ps.*, i.* FROM player_storage ps
+                JOIN items i ON ps.item_id = i.id
+                WHERE ps.id = ? AND ps.player_id = ?
+            ''', (storage_id, player_id))
+            
+            storage_item = cursor.fetchone()
+            if not storage_item:
+                return {'success': False, 'message': '物品不存在'}
+            
+            storage_item_dict = dict(storage_item)
+            item_id = storage_item_dict['item_id']
+            available_qty = storage_item_dict['quantity']
+            
+            if available_qty < quantity:
+                return {'success': False, 'message': '数量不足'}
+            
+            cursor.execute('''
+                SELECT COUNT(*) as count FROM player_inventory
+                WHERE player_id = ?
+            ''', (player_id,))
+            inv_count = cursor.fetchone()['count']
+            if inv_count >= 40:
+                return {'success': False, 'message': '背包已满'}
+            
+            if available_qty == quantity:
+                self.remove_item_from_storage(player_id, storage_id, quantity)
+                self.add_item_to_inventory(player_id, item_id, quantity)
+            else:
+                cursor.execute('''
+                    UPDATE player_storage SET quantity = quantity - ?
+                    WHERE id = ? AND player_id = ?
+                ''', (quantity, storage_id, player_id))
+                self.add_item_to_inventory(player_id, item_id, quantity)
+            
+            conn.commit()
+            return {'success': True, 'message': f'已取出 {quantity} 个物品'}
