@@ -349,7 +349,7 @@ class SkillSlot(UIElement):
             
             if self.skill:
                 skill_type = self.skill.get('skill_type', 'attack')
-                icon_size = self.size // 3
+                icon_size = self.size
                 
                 icon_surface = pygame.Surface((self.size, self.size), pygame.SRCALPHA)
                 self._draw_skill_icon(icon_surface, skill_type, self.size // 2, self.size // 2, icon_size)
