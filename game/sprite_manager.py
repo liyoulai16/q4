@@ -25,6 +25,8 @@ class SpriteManager:
             SpriteManager._draw_basic_enemy(temp_surface, 0, 0, width, height, color, facing_right, is_attacking, is_hurt, attack_frame)
         elif character_type == "enemy_strong":
             SpriteManager._draw_strong_enemy(temp_surface, 0, 0, width, height, color, facing_right, is_attacking, is_hurt, attack_frame)
+        elif character_type == "enemy_boss":
+            SpriteManager._draw_boss_enemy(temp_surface, 0, 0, width, height, color, facing_right, is_attacking, is_hurt, attack_frame)
         
         if not facing_right:
             temp_surface = pygame.transform.flip(temp_surface, True, False)
@@ -376,6 +378,214 @@ class SpriteManager:
             aura_alpha = int(80 * (1 - attack_frame / 20.0)) if attack_frame < 20 else 0
             pygame.draw.circle(aura_surface, (255, 100, 0, aura_alpha), ((width + 40) // 2, (height + 40) // 2), width // 2 + 10)
             surface.blit(aura_surface, (x - 20, y - 20))
+    
+    @staticmethod
+    def _draw_boss_enemy(
+        surface: pygame.Surface,
+        x: int, y: int,
+        width: int, height: int,
+        color: Tuple[int, int, int],
+        facing_right: bool,
+        is_attacking: bool,
+        is_hurt: bool,
+        attack_frame: int
+    ):
+        body_width = width * 0.75
+        body_height = height * 0.5
+        body_x = x + (width - body_width) / 2
+        body_y = y + height * 0.28
+        
+        head_radius = width * 0.3
+        head_x = x + width / 2
+        head_y = y + height * 0.18
+        
+        leg_width = body_width * 0.3
+        leg_height = height * 0.22
+        leg_y = y + height * 0.78
+        
+        skin_color = (80, 40, 60) if not is_hurt else (180, 80, 100)
+        armor_color = (40, 20, 50)
+        armor_light = (70, 50, 90)
+        eye_color = (255, 0, 100)
+        aura_color = (180, 50, 150)
+        
+        left_leg_x = x + width * 0.15
+        right_leg_x = x + width * 0.55
+        
+        pygame.draw.rect(surface, (30, 15, 40), (left_leg_x - 2, leg_y - 2, leg_width + 4, leg_height + 2))
+        pygame.draw.rect(surface, armor_color, (left_leg_x, leg_y, leg_width, leg_height))
+        pygame.draw.rect(surface, armor_light, (left_leg_x + 2, leg_y + 2, leg_width - 4, leg_height * 0.6))
+        pygame.draw.rect(surface, armor_color, (right_leg_x, leg_y, leg_width, leg_height))
+        pygame.draw.rect(surface, armor_light, (right_leg_x + 2, leg_y + 2, leg_width - 4, leg_height * 0.6))
+        
+        pygame.draw.ellipse(surface, armor_color, (body_x - 3, body_y - 3, body_width + 6, body_height + 6))
+        pygame.draw.ellipse(surface, (50, 30, 60), (body_x + 3, body_y + 3, body_width - 6, body_height * 0.5 - 3))
+        
+        pygame.draw.ellipse(surface, armor_light, (body_x + 5, body_y + 5, body_width - 10, body_height * 0.3))
+        
+        shoulder_width = body_width * 0.45
+        shoulder_height = body_height * 0.3
+        pygame.draw.ellipse(surface, armor_color, (body_x - shoulder_width * 0.2, body_y, shoulder_width, shoulder_height))
+        pygame.draw.ellipse(surface, armor_color, (body_x + body_width - shoulder_width * 0.8, body_y, shoulder_width, shoulder_height))
+        
+        spike_count = 5
+        for i in range(spike_count):
+            spike_x = body_x + body_width * 0.1 + i * body_width * 0.2
+            spike_height = 15 + (i % 2) * 10
+            spike_points = [
+                (spike_x, body_y),
+                (spike_x + 5, body_y - spike_height),
+                (spike_x + 10, body_y),
+            ]
+            pygame.draw.polygon(surface, (100, 60, 120), spike_points)
+            pygame.draw.polygon(surface, armor_light, spike_points, 1)
+        
+        pygame.draw.circle(surface, skin_color, (int(head_x), int(head_y)), int(head_radius))
+        pygame.draw.circle(surface, (60, 40, 70), (int(head_x), int(head_y - 3)), int(head_radius * 0.9))
+        
+        horn_points = [
+            (head_x - head_radius * 0.5, head_y - head_radius * 0.3),
+            (head_x - head_radius * 0.8, head_y - head_radius * 1.5),
+            (head_x - head_radius * 0.6, head_y - head_radius * 1.3),
+            (head_x - head_radius * 0.4, head_y - head_radius * 1.6),
+            (head_x - head_radius * 0.2, head_y - head_radius * 0.8),
+        ]
+        pygame.draw.polygon(surface, (80, 40, 100), horn_points)
+        pygame.draw.polygon(surface, (120, 80, 140), horn_points, 2)
+        
+        horn_points = [
+            (head_x + head_radius * 0.5, head_y - head_radius * 0.3),
+            (head_x + head_radius * 0.8, head_y - head_radius * 1.5),
+            (head_x + head_radius * 0.6, head_y - head_radius * 1.3),
+            (head_x + head_radius * 0.4, head_y - head_radius * 1.6),
+            (head_x + head_radius * 0.2, head_y - head_radius * 0.8),
+        ]
+        pygame.draw.polygon(surface, (80, 40, 100), horn_points)
+        pygame.draw.polygon(surface, (120, 80, 140), horn_points, 2)
+        
+        crown_points = [
+            (head_x - head_radius * 0.6, head_y - head_radius * 0.7),
+            (head_x - head_radius * 0.5, head_y - head_radius * 1.1),
+            (head_x - head_radius * 0.3, head_y - head_radius * 0.9),
+            (head_x - head_radius * 0.1, head_y - head_radius * 1.3),
+            (head_x + head_radius * 0.1, head_y - head_radius * 1.3),
+            (head_x + head_radius * 0.3, head_y - head_radius * 0.9),
+            (head_x + head_radius * 0.5, head_y - head_radius * 1.1),
+            (head_x + head_radius * 0.6, head_y - head_radius * 0.7),
+        ]
+        pygame.draw.polygon(surface, (180, 150, 50), crown_points)
+        pygame.draw.polygon(surface, (255, 215, 0), [
+            (head_x - head_radius * 0.55, head_y - head_radius * 0.75),
+            (head_x - head_radius * 0.45, head_y - head_radius * 1.0),
+            (head_x - head_radius * 0.25, head_y - head_radius * 0.85),
+            (head_x - head_radius * 0.05, head_y - head_radius * 1.2),
+            (head_x + head_radius * 0.05, head_y - head_radius * 1.2),
+            (head_x + head_radius * 0.25, head_y - head_radius * 0.85),
+            (head_x + head_radius * 0.45, head_y - head_radius * 1.0),
+            (head_x + head_radius * 0.55, head_y - head_radius * 0.75),
+        ])
+        
+        gem_positions = [
+            (head_x - head_radius * 0.35, head_y - head_radius * 0.9),
+            (head_x, head_y - head_radius * 1.05),
+            (head_x + head_radius * 0.35, head_y - head_radius * 0.9),
+        ]
+        for gem_x, gem_y in gem_positions:
+            pygame.draw.circle(surface, (255, 50, 100), (int(gem_x), int(gem_y)), 4)
+            pygame.draw.circle(surface, (255, 150, 200), (int(gem_x - 1), int(gem_y - 1)), 2)
+        
+        eye_y = head_y - head_radius * 0.05
+        eye_offset = head_radius * 0.4
+        
+        pygame.draw.circle(surface, (40, 10, 40), (int(head_x - eye_offset), int(eye_y)), 7)
+        pygame.draw.circle(surface, (40, 10, 40), (int(head_x + eye_offset), int(eye_y)), 7)
+        pygame.draw.circle(surface, eye_color, (int(head_x - eye_offset), int(eye_y)), 5)
+        pygame.draw.circle(surface, eye_color, (int(head_x + eye_offset), int(eye_y)), 5)
+        pygame.draw.circle(surface, (255, 100, 200), (int(head_x - eye_offset - 1), int(eye_y - 1)), 2)
+        pygame.draw.circle(surface, (255, 100, 200), (int(head_x + eye_offset - 1), int(eye_y - 1)), 2)
+        
+        mouth_y = head_y + head_radius * 0.25
+        pygame.draw.rect(surface, (20, 5, 30), (head_x - head_radius * 0.4, mouth_y, head_radius * 0.8, 12))
+        
+        for i in range(5):
+            tooth_x = head_x - head_radius * 0.3 + i * head_radius * 0.15
+            pygame.draw.polygon(surface, (180, 180, 200), [
+                (tooth_x, mouth_y),
+                (tooth_x + 5, mouth_y),
+                (tooth_x + 2.5, mouth_y + 8),
+            ])
+        
+        arm_width = width * 0.28
+        arm_height = height * 0.32
+        left_arm_x = body_x - arm_width * 0.3
+        right_arm_x = body_x + body_width - arm_width * 0.7
+        arm_y = body_y + body_height * 0.25
+        
+        if is_attacking and attack_frame > 8:
+            if facing_right:
+                right_arm_x += 30
+            else:
+                left_arm_x -= 30
+        
+        pygame.draw.ellipse(surface, armor_color, (left_arm_x, arm_y, arm_width, arm_height))
+        pygame.draw.ellipse(surface, armor_light, (left_arm_x + 2, arm_y + 2, arm_width - 4, arm_height * 0.6))
+        pygame.draw.ellipse(surface, armor_color, (right_arm_x, arm_y, arm_width, arm_height))
+        pygame.draw.ellipse(surface, armor_light, (right_arm_x + 2, arm_y + 2, arm_width - 4, arm_height * 0.6))
+        
+        hand_color = skin_color
+        pygame.draw.circle(surface, hand_color, (int(left_arm_x + arm_width * 0.5), int(arm_y + arm_height * 0.9)), 10)
+        pygame.draw.circle(surface, hand_color, (int(right_arm_x + arm_width * 0.5), int(arm_y + arm_height * 0.9)), 10)
+        
+        if is_attacking and attack_frame > 5:
+            weapon_length = 70
+            weapon_width = 10
+            
+            if facing_right:
+                weapon_x = right_arm_x + arm_width * 0.5 + 15
+                weapon_y = arm_y + arm_height * 0.5 - weapon_length
+                weapon_points = [
+                    (weapon_x, weapon_y),
+                    (weapon_x + weapon_width, weapon_y),
+                    (weapon_x + weapon_width, weapon_y + weapon_length * 0.8),
+                    (weapon_x + weapon_width + 12, weapon_y + weapon_length * 0.85),
+                    (weapon_x + weapon_width, weapon_y + weapon_length * 0.9),
+                    (weapon_x + weapon_width, weapon_y + weapon_length),
+                    (weapon_x, weapon_y + weapon_length),
+                    (weapon_x, weapon_y + weapon_length * 0.9),
+                    (weapon_x - 12, weapon_y + weapon_length * 0.85),
+                    (weapon_x, weapon_y + weapon_length * 0.8),
+                ]
+            else:
+                weapon_x = left_arm_x + arm_width * 0.5 - 15
+                weapon_y = arm_y + arm_height * 0.5 - weapon_length
+                weapon_points = [
+                    (weapon_x, weapon_y),
+                    (weapon_x - weapon_width, weapon_y),
+                    (weapon_x - weapon_width, weapon_y + weapon_length * 0.8),
+                    (weapon_x - weapon_width - 12, weapon_y + weapon_length * 0.85),
+                    (weapon_x - weapon_width, weapon_y + weapon_length * 0.9),
+                    (weapon_x - weapon_width, weapon_y + weapon_length),
+                    (weapon_x, weapon_y + weapon_length),
+                    (weapon_x, weapon_y + weapon_length * 0.9),
+                    (weapon_x + 12, weapon_y + weapon_length * 0.85),
+                    (weapon_x, weapon_y + weapon_length * 0.8),
+                ]
+            
+            pygame.draw.polygon(surface, (120, 80, 150), weapon_points)
+            pygame.draw.polygon(surface, (160, 120, 180), weapon_points, 2)
+        
+        aura_surface = pygame.Surface((width + 60, height + 60), pygame.SRCALPHA)
+        pulse_alpha = 50 + int(30 * math.sin(pygame.time.get_ticks() * 0.005))
+        pygame.draw.circle(aura_surface, (*aura_color, pulse_alpha), 
+                          ((width + 60) // 2, (height + 60) // 2), width // 2 + 20)
+        surface.blit(aura_surface, (x - 30, y - 30))
+        
+        if is_attacking:
+            attack_aura = pygame.Surface((width + 80, height + 80), pygame.SRCALPHA)
+            attack_alpha = int(100 * (1 - attack_frame / 20.0)) if attack_frame < 20 else 0
+            pygame.draw.circle(attack_aura, (255, 100, 150, attack_alpha), 
+                              ((width + 80) // 2, (height + 80) // 2), width // 2 + 30)
+            surface.blit(attack_aura, (x - 40, y - 40))
     
     @staticmethod
     def draw_fireball_projectile(

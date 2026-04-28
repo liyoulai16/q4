@@ -43,6 +43,7 @@ class Player(pygame.sprite.Sprite):
         self.current_mp = self.data['current_mp']
         self.level = self.data['level']
         self.exp = self.data['exp']
+        self.gold = self.data.get('gold', 0)
         
         self.inventory = Inventory(db)
         self.equipment_manager = EquipmentManager(db)
