@@ -251,9 +251,6 @@ class GameScene(Scene):
         self.current_wave = 1
         self.total_waves = 3
         self.wave_configs = []
-        self._init_wave_configs()
-        
-        self._spawn_wave(1)
         
         self.move_right_count = 0
         self.move_right_needed = 3
@@ -273,12 +270,16 @@ class GameScene(Scene):
         self.show_move_hint = True
         self.move_hint_timer = 0
         self.move_hint_displayed = [False, False, False]
-        self.wave_spawned = [True, False, False]
+        self.wave_spawned = [False, False, False]
         
         self.wave_announce_timer = 0
         self.wave_announce_duration = 120
-        self.show_wave_announce = True
+        self.show_wave_announce = False
         self.current_announce_wave = 1
+        
+        self._init_wave_configs()
+        
+        self._spawn_wave(1)
     
     def _get_current_level_data(self) -> dict:
         levels = self.db.get_levels()
