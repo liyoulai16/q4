@@ -13,7 +13,7 @@ from game.font_manager import font_manager
 from game.scenes import (
     MainMenuScene, GameScene, PauseScene, GameOverScene, 
     VictoryScene, CutsceneScene, SkillMenuScene, LevelSelectScene,
-    InventoryScene, StorageScene
+    InventoryScene, StorageScene, ShopScene
 )
 from data.database import Database
 
@@ -63,6 +63,7 @@ class Game:
         self.scene_manager.register_scene("skill_menu", SkillMenuScene)
         self.scene_manager.register_scene("inventory", InventoryScene)
         self.scene_manager.register_scene("storage", StorageScene)
+        self.scene_manager.register_scene("shop", ShopScene)
     
     def handle_events(self):
         events = pygame.event.get()

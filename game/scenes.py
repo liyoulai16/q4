@@ -598,8 +598,8 @@ class PauseScene(Scene):
         center_x = SCREEN_WIDTH // 2
         button_width = 250
         button_height = 60
-        start_y = 250
-        button_spacing = 70
+        start_y = 220
+        button_spacing = 65
         
         self.resume_button = Button(
             center_x - button_width // 2, start_y,
@@ -613,25 +613,34 @@ class PauseScene(Scene):
             callback=self.show_inventory
         )
         
-        self.skill_button = Button(
+        self.shop_button = Button(
             center_x - button_width // 2, start_y + button_spacing * 2,
+            button_width, button_height, "商店",
+            callback=self.show_shop
+        )
+        
+        self.skill_button = Button(
+            center_x - button_width // 2, start_y + button_spacing * 3,
             button_width, button_height, "技能列表",
             callback=self.show_skills
         )
         
         self.menu_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 3,
+            center_x - button_width // 2, start_y + button_spacing * 4,
             button_width, button_height, "返回主菜单",
             callback=self.return_to_menu
         )
         
-        self.buttons = [self.resume_button, self.inventory_button, self.skill_button, self.menu_button]
+        self.buttons = [self.resume_button, self.inventory_button, self.shop_button, self.skill_button, self.menu_button]
     
     def resume_game(self):
         self.next_scene = "game"
     
     def show_inventory(self):
         self.next_scene = "inventory"
+    
+    def show_shop(self):
+        self.next_scene = "shop"
     
     def show_skills(self):
         self.next_scene = "skill_menu"
@@ -657,7 +666,7 @@ class PauseScene(Scene):
         
         title_text = "游戏暂停"
         title_surface = self.title_font.render(title_text, True, WHITE)
-        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 160))
         surface.blit(title_surface, title_rect)
         
         for button in self.buttons:
@@ -1121,6 +1130,12 @@ class InventoryScene(Scene):
             callback=self.go_back
         )
         
+        self.sell_button = Button(
+            SCREEN_WIDTH - 180, 50, 120, 40, "出售",
+            callback=self.sell_selected_item
+        )
+        self.sell_button.visible = False
+        
         self.player = None
         self.inventory = None
         self.equipment_manager = None
@@ -1140,6 +1155,9 @@ class InventoryScene(Scene):
         self.message = ""
         self.message_timer = 0
         self.message_duration = 120
+        
+        self.selected_inventory_item = None
+        self.selected_slot_index = None
     
     def _load_player_data(self):
         from game.items import Inventory, EquipmentManager
@@ -1152,14 +1170,21 @@ class InventoryScene(Scene):
     
     def on_inventory_item_click(self, inv_item, slot_index):
         from game.items import Equipment
+        
+        self.selected_inventory_item = inv_item
+        self.selected_slot_index = slot_index
+        self.sell_button.visible = True
+        
         if isinstance(inv_item.item, Equipment):
             result = self.equipment_manager.equip(inv_item.inventory_id, self.player_data.get('level', 1))
             if result.get('success', False):
                 self._show_message(f"装备了 {inv_item.item.name}")
+                self.sell_button.visible = False
+                self.selected_inventory_item = None
             else:
                 self._show_message(result.get('message', '装备失败'))
         else:
-            self._show_message(f"点击了 {inv_item.item.name}")
+            self._show_message(f"已选择 {inv_item.item.name}，点击'出售'按钮出售")
     
     def on_inventory_item_right_click(self, inv_item, slot_index):
         from game.items import Consumable
@@ -1189,6 +1214,32 @@ class InventoryScene(Scene):
             else:
                 self._show_message("无法在此时使用该物品")
     
+    def sell_selected_item(self):
+        if not self.selected_inventory_item:
+            return
+        
+        inv_item = self.selected_inventory_item
+        sell_price = inv_item.item.sell_price
+        
+        if sell_price <= 0:
+            self._show_message("该物品无法出售")
+            return
+        
+        current_gold = self.player_data.get('gold', 0)
+        new_gold = current_gold + sell_price
+        
+        if self.db.update_player(1, gold=new_gold):
+            if self.inventory.remove_item(inv_item.inventory_id, 1):
+                self.player_data['gold'] = new_gold
+                self._show_message(f"出售了 {inv_item.item.name}，获得 {sell_price} 金币")
+                self.selected_inventory_item = None
+                self.selected_slot_index = None
+                self.sell_button.visible = False
+            else:
+                self._show_message("出售失败")
+        else:
+            self._show_message("出售失败")
+    
     def on_equipment_slot_click(self, slot_type, inv_item):
         result = self.equipment_manager.unequip(slot_type)
         if result.get('success', False):
@@ -1206,12 +1257,17 @@ class InventoryScene(Scene):
         for event in events:
             self.back_button.handle_event(event, mouse_pos)
             
+            if self.sell_button.visible:
+                self.sell_button.handle_event(event, mouse_pos)
+            
             self.inventory_panel.handle_event(event, mouse_pos)
             self.equipment_panel.handle_event(event, mouse_pos)
             
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE or event.key == pygame.K_i:
                     self.go_back()
+                elif event.key == pygame.K_s and self.sell_button.visible:
+                    self.sell_selected_item()
     
     def update(self, dt):
         if self.message_timer > 0:
@@ -1260,9 +1316,32 @@ class InventoryScene(Scene):
         count_surface = self.info_font.render(count_text, True, GRAY)
         surface.blit(count_surface, (700, 87))
         
-        help_text = "提示: 左键装备使用 | 右键使用消耗品"
+        gold_text = f"金币: {self.player_data.get('gold', 0)}"
+        gold_surface = font_manager.get_font(20).render(gold_text, True, GOLD)
+        surface.blit(gold_surface, (350, 430))
+        
+        help_text = "提示: 左键选择/装备 | 右键使用消耗品 | S键出售"
         help_surface = self.info_font.render(help_text, True, GRAY)
-        surface.blit(help_surface, (350, 430))
+        surface.blit(help_surface, (470, 430))
+        
+        if self.selected_inventory_item:
+            item = self.selected_inventory_item.item
+            info_x = 850
+            info_y = 120
+            
+            pygame.draw.rect(surface, (30, 30, 45), (info_x, info_y, 250, 250))
+            pygame.draw.rect(surface, item.rarity_color, (info_x, info_y, 250, 250), 2)
+            
+            info_lines = item.get_display_info()
+            info_lines.append("")
+            info_lines.append(f"出售价格: {item.sell_price} 金币")
+            
+            for i, line in enumerate(info_lines):
+                if i == 0:
+                    line_surface = font_manager.get_font(20).render(line, True, item.rarity_color)
+                else:
+                    line_surface = self.info_font.render(line, True, LIGHT_GRAY)
+                surface.blit(line_surface, (info_x + 15, info_y + 15 + i * 22))
         
         self.equipment_panel.draw(surface)
         self.inventory_panel.draw(surface)
@@ -1279,6 +1358,7 @@ class InventoryScene(Scene):
             surface.blit(msg_surface, msg_rect)
         
         self.back_button.draw(surface)
+        self.sell_button.draw(surface)
 
 
 class StorageScene(Scene):
@@ -2146,3 +2226,418 @@ class LevelSelectScene(Scene):
             desc_surface = self.info_font.render(current_chapter['description'], True, (150, 150, 150))
             desc_rect = desc_surface.get_rect(topright=(SCREEN_WIDTH - 50, 90))
             surface.blit(desc_surface, desc_rect)
+
+
+class ShopScene(Scene):
+    def __init__(self, game):
+        super().__init__(game)
+        self.db = game.db
+        
+        self.title_font = font_manager.get_font(48)
+        self.info_font = font_manager.get_font(20)
+        self.small_font = font_manager.get_font(16)
+        
+        self.back_button = Button(
+            50, 50, 120, 40, "返回",
+            callback=self.go_back
+        )
+        
+        self.buy_button = Button(
+            SCREEN_WIDTH - 180, 120, 120, 40, "购买",
+            callback=self.buy_selected_item
+        )
+        self.buy_button.visible = False
+        
+        self.player_data = None
+        self.shop_items = []
+        self.selected_item = None
+        self.selected_index = -1
+        
+        self.scroll_offset = 0
+        self.max_scroll = 0
+        self.item_height = 70
+        self.items_per_page = 6
+        
+        self.message = ""
+        self.message_timer = 0
+        self.message_duration = 120
+        
+        self._load_data()
+    
+    def _load_data(self):
+        self.player_data = self.db.get_player()
+        
+        all_items = self.db.get_all_items()
+        self.shop_items = []
+        
+        for item in all_items:
+            if item.get('buy_price', 0) > 0:
+                item_data = self.db.get_item(item['id'])
+                if item_data:
+                    self.shop_items.append(item_data)
+        
+        self.shop_items.sort(key=lambda x: x.get('buy_price', 0))
+        
+        total_items = len(self.shop_items)
+        if total_items > self.items_per_page:
+            self.max_scroll = (total_items - self.items_per_page) * self.item_height
+        else:
+            self.max_scroll = 0
+    
+    def go_back(self):
+        self.next_scene = "pause"
+    
+    def buy_selected_item(self):
+        if not self.selected_item or not self.player_data:
+            return
+        
+        item = self.selected_item
+        buy_price = item.get('buy_price', 0)
+        current_gold = self.player_data.get('gold', 0)
+        
+        if current_gold < buy_price:
+            self._show_message("金币不足！")
+            return
+        
+        if not self._has_inventory_space(item):
+            self._show_message("背包已满！")
+            return
+        
+        new_gold = current_gold - buy_price
+        
+        if self.db.update_player(1, gold=new_gold):
+            if self.db.add_item_to_inventory(1, item['id'], 1):
+                self.player_data['gold'] = new_gold
+                self._show_message(f"购买了 {item['name']}，花费 {buy_price} 金币")
+            else:
+                self.db.update_player(1, gold=current_gold)
+                self._show_message("购买失败，无法添加到背包")
+        else:
+            self._show_message("购买失败")
+    
+    def _has_inventory_space(self, item):
+        inventory = self.db.get_player_inventory(1)
+        
+        if item.get('stackable', 1):
+            for inv_item in inventory:
+                if inv_item['item_id'] == item['id']:
+                    if inv_item['quantity'] < item.get('max_stack', 99):
+                        return True
+        
+        if len(inventory) < 40:
+            return True
+        
+        return False
+    
+    def _show_message(self, message: str):
+        self.message = message
+        self.message_timer = self.message_duration
+    
+    def handle_events(self, events):
+        mouse_pos = pygame.mouse.get_pos()
+        
+        for event in events:
+            self.back_button.handle_event(event, mouse_pos)
+            
+            if self.buy_button.visible:
+                self.buy_button.handle_event(event, mouse_pos)
+            
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 4:
+                    self.scroll_offset = max(0, self.scroll_offset - 20)
+                elif event.button == 5:
+                    self.scroll_offset = min(self.max_scroll, self.scroll_offset + 20)
+                elif event.button == 1:
+                    self._handle_item_click(mouse_pos)
+            
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    self.go_back()
+                elif event.key == pygame.K_UP:
+                    self._select_prev_item()
+                elif event.key == pygame.K_DOWN:
+                    self._select_next_item()
+                elif event.key == pygame.K_RETURN and self.buy_button.visible:
+                    self.buy_selected_item()
+    
+    def _handle_item_click(self, mouse_pos):
+        list_x = 80
+        list_y = 120
+        list_width = 400
+        list_height = self.items_per_page * self.item_height
+        
+        if not (list_x <= mouse_pos[0] <= list_x + list_width and 
+                list_y <= mouse_pos[1] <= list_y + list_height):
+            return
+        
+        click_y = mouse_pos[1] - list_y + self.scroll_offset
+        index = int(click_y // self.item_height)
+        
+        if 0 <= index < len(self.shop_items):
+            self.selected_index = index
+            self.selected_item = self.shop_items[index]
+            self.buy_button.visible = True
+    
+    def _select_prev_item(self):
+        if self.shop_items:
+            if self.selected_index > 0:
+                self.selected_index -= 1
+                self.selected_item = self.shop_items[self.selected_index]
+                self.buy_button.visible = True
+                
+                if self.selected_index * self.item_height < self.scroll_offset:
+                    self.scroll_offset = max(0, self.selected_index * self.item_height)
+    
+    def _select_next_item(self):
+        if self.shop_items:
+            if self.selected_index < len(self.shop_items) - 1:
+                self.selected_index += 1
+                self.selected_item = self.shop_items[self.selected_index]
+                self.buy_button.visible = True
+                
+                visible_bottom = self.scroll_offset + self.items_per_page * self.item_height
+                if (self.selected_index + 1) * self.item_height > visible_bottom:
+                    self.scroll_offset = min(self.max_scroll, (self.selected_index + 1) * self.item_height - 
+                                              self.items_per_page * self.item_height + self.item_height // 2)
+    
+    def update(self, dt):
+        if self.message_timer > 0:
+            self.message_timer -= 1
+    
+    def draw(self, surface):
+        surface.fill((25, 25, 35))
+        
+        title_text = "商店"
+        title_surface = self.title_font.render(title_text, True, GOLD)
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 60))
+        surface.blit(title_surface, title_rect)
+        
+        gold_text = f"金币: {self.player_data.get('gold', 0)}"
+        gold_surface = font_manager.get_font(24).render(gold_text, True, GOLD)
+        surface.blit(gold_surface, (80, 80))
+        
+        list_x = 80
+        list_y = 120
+        list_width = 400
+        list_height = self.items_per_page * self.item_height
+        
+        pygame.draw.rect(surface, (35, 35, 50), (list_x, list_y, list_width, list_height))
+        pygame.draw.rect(surface, WHITE, (list_x, list_y, list_width, list_height), 2)
+        
+        for i, item in enumerate(self.shop_items):
+            item_top = list_y + i * self.item_height - self.scroll_offset
+            
+            if item_top < list_y - self.item_height or item_top > list_y + list_height:
+                continue
+            
+            item_bg_color = (45, 45, 60) if i != self.selected_index else (80, 80, 120)
+            pygame.draw.rect(surface, item_bg_color, 
+                           (list_x + 5, item_top + 2, list_width - 10, self.item_height - 4))
+            
+            rarity_color = self._get_rarity_color(item.get('rarity', 'common'))
+            pygame.draw.rect(surface, rarity_color,
+                           (list_x + 5, item_top + 2, list_width - 10, self.item_height - 4), 2)
+            
+            name_surface = font_manager.get_font(20).render(item['name'], True, rarity_color)
+            surface.blit(name_surface, (list_x + 15, item_top + 10))
+            
+            type_text = self._get_item_type_text(item)
+            type_surface = self.small_font.render(type_text, True, GRAY)
+            surface.blit(type_surface, (list_x + 15, item_top + 35))
+            
+            price_text = f"价格: {item.get('buy_price', 0)} 金币"
+            price_surface = font_manager.get_font(18).render(price_text, True, (255, 215, 0))
+            price_rect = price_surface.get_rect(right=list_x + list_width - 15)
+            surface.blit(price_surface, (price_rect.x, item_top + 15))
+        
+        self._draw_item_details(surface)
+        
+        if self.max_scroll > 0:
+            scroll_x = list_x + list_width + 5
+            scroll_y = list_y
+            scroll_w = 15
+            scroll_h = list_height
+            
+            pygame.draw.rect(surface, (50, 50, 70), (scroll_x, scroll_y, scroll_w, scroll_h))
+            
+            thumb_h = max(30, int(list_height * (self.items_per_page / len(self.shop_items))))
+            thumb_y = scroll_y + int(self.scroll_offset / self.max_scroll * (list_height - thumb_h))
+            pygame.draw.rect(surface, (100, 100, 140), (scroll_x + 2, thumb_y, scroll_w - 4, thumb_h))
+        
+        if self.message_timer > 0 and self.message:
+            alpha = 255
+            if self.message_timer < 30:
+                alpha = int(255 * (self.message_timer / 30))
+            
+            msg_font = font_manager.get_font(28)
+            msg_surface = msg_font.render(self.message, True, GOLD)
+            msg_surface.set_alpha(alpha)
+            msg_rect = msg_surface.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 50))
+            surface.blit(msg_surface, msg_rect)
+        
+        self.back_button.draw(surface)
+        self.buy_button.draw(surface)
+    
+    def _draw_item_details(self, surface):
+        if not self.selected_item:
+            return
+        
+        item = self.selected_item
+        info_x = 580
+        info_y = 120
+        info_width = 350
+        info_height = 380
+        
+        pygame.draw.rect(surface, (30, 30, 45), (info_x, info_y, info_width, info_height))
+        pygame.draw.rect(surface, self._get_rarity_color(item.get('rarity', 'common')),
+                        (info_x, info_y, info_width, info_height), 2)
+        
+        y_offset = 15
+        
+        rarity_color = self._get_rarity_color(item.get('rarity', 'common'))
+        name_surface = font_manager.get_font(28).render(item['name'], True, rarity_color)
+        surface.blit(name_surface, (info_x + 15, info_y + y_offset))
+        y_offset += 40
+        
+        rarity_text = self._get_rarity_text(item.get('rarity', 'common'))
+        rarity_surface = self.info_font.render(rarity_text, True, rarity_color)
+        surface.blit(rarity_surface, (info_x + 15, info_y + y_offset))
+        y_offset += 30
+        
+        desc_lines = self._wrap_text(item.get('description', ''), info_width - 30)
+        for line in desc_lines:
+            desc_surface = self.small_font.render(line, True, LIGHT_GRAY)
+            surface.blit(desc_surface, (info_x + 15, info_y + y_offset))
+            y_offset += 22
+        
+        y_offset += 10
+        pygame.draw.line(surface, (80, 80, 100), (info_x + 15, info_y + y_offset),
+                        (info_x + info_width - 15, info_y + y_offset), 1)
+        y_offset += 15
+        
+        if item.get('item_type') == 'equipment':
+            stats_y = y_offset
+            if item.get('attack_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"攻击: +{item['attack_bonus']}", True, (255, 150, 100))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            if item.get('defense_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"防御: +{item['defense_bonus']}", True, (150, 200, 255))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            if item.get('hp_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"生命: +{item['hp_bonus']}", True, (150, 255, 150))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            if item.get('mp_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"魔法: +{item['mp_bonus']}", True, (200, 150, 255))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            if item.get('speed_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"速度: +{item['speed_bonus']}", True, (255, 255, 150))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            if item.get('critical_bonus', 0) > 0:
+                stat_surface = self.info_font.render(f"暴击: +{int(item['critical_bonus'] * 100)}%", True, (255, 180, 220))
+                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
+                stats_y += 25
+            
+            if item.get('level_requirement', 1) > 1:
+                req_color = (100, 255, 100) if self.player_data.get('level', 1) >= item.get('level_requirement', 1) else (255, 100, 100)
+                req_surface = self.small_font.render(f"需要等级: {item['level_requirement']}", True, req_color)
+                surface.blit(req_surface, (info_x + 15, info_y + stats_y))
+        
+        elif item.get('item_type') == 'consumable':
+            effect_text = f"效果: {self._get_effect_text(item)}"
+            effect_surface = self.info_font.render(effect_text, True, (180, 255, 180))
+            surface.blit(effect_surface, (info_x + 15, info_y + y_offset))
+        
+        buy_y = info_y + info_height - 50
+        buy_text = f"购买价格: {item.get('buy_price', 0)} 金币"
+        buy_surface = font_manager.get_font(22).render(buy_text, True, GOLD)
+        surface.blit(buy_surface, (info_x + 15, info_y + buy_y))
+        
+        current_gold = self.player_data.get('gold', 0)
+        buy_price = item.get('buy_price', 0)
+        can_afford = current_gold >= buy_price
+        
+        afford_color = (100, 255, 100) if can_afford else (255, 100, 100)
+        afford_text = "可购买" if can_afford else "金币不足"
+        afford_surface = self.info_font.render(afford_text, True, afford_color)
+        afford_rect = afford_surface.get_rect(right=info_x + info_width - 15)
+        surface.blit(afford_surface, (afford_rect.x, info_y + buy_y + 5))
+    
+    def _get_rarity_color(self, rarity: str):
+        rarity_colors = {
+            'common': WHITE,
+            'uncommon': (0, 200, 0),
+            'rare': (0, 150, 255),
+            'epic': (180, 100, 255),
+            'legendary': (255, 150, 0),
+        }
+        return rarity_colors.get(rarity, WHITE)
+    
+    def _get_rarity_text(self, rarity: str):
+        rarity_texts = {
+            'common': '普通',
+            'uncommon': '优秀',
+            'rare': '稀有',
+            'epic': '史诗',
+            'legendary': '传说',
+        }
+        return rarity_texts.get(rarity, '普通')
+    
+    def _get_item_type_text(self, item):
+        item_type = item.get('item_type', 'material')
+        if item_type == 'equipment':
+            slot_type = item.get('slot_type', 'weapon')
+            slot_texts = {
+                'weapon': '武器',
+                'armor': '护甲',
+                'helmet': '头盔',
+                'boots': '靴子',
+                'accessory': '饰品',
+            }
+            return slot_texts.get(slot_type, '装备')
+        elif item_type == 'consumable':
+            return '消耗品'
+        elif item_type == 'material':
+            return '材料'
+        return '物品'
+    
+    def _get_effect_text(self, item):
+        effect_type = item.get('effect_type', '')
+        effect_value = item.get('effect_value', 0)
+        
+        if effect_type == 'heal_hp':
+            return f"恢复 {effect_value} 点生命值"
+        elif effect_type == 'restore_mp':
+            return f"恢复 {effect_value} 点魔法值"
+        else:
+            return f"{effect_type} +{effect_value}"
+    
+    def _wrap_text(self, text, max_width):
+        if not text:
+            return []
+        
+        lines = []
+        words = text.split(' ')
+        current_line = ''
+        
+        for word in words:
+            test_line = current_line + (' ' if current_line else '') + word
+            text_surface = self.small_font.render(test_line, True, WHITE)
+            
+            if text_surface.get_width() > max_width:
+                if current_line:
+                    lines.append(current_line)
+                    current_line = word
+                else:
+                    lines.append(word)
+            else:
+                current_line = test_line
+        
+        if current_line:
+            lines.append(current_line)
+        
+        return lines
