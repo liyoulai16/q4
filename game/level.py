@@ -103,40 +103,40 @@ class Level:
     
     def get_enemy_data(self, spawn_index: int) -> dict:
         level_num = self.level_number
-        difficulty_scaling = 1.0 + (level_num - 1) * 0.15
+        difficulty_scaling = 1.0 + (level_num - 1) * 0.25
         
         enemy_types = {
             'basic': {
                 'name': '小兵',
                 'level': 1,
-                'max_hp': int(50 * difficulty_scaling),
-                'attack': int(5 * difficulty_scaling),
-                'defense': int(2 * difficulty_scaling),
+                'max_hp': int(200 * difficulty_scaling),
+                'attack': int(8 * difficulty_scaling),
+                'defense': int(4 * difficulty_scaling),
                 'speed': 2,
-                'exp_reward': int(20 * difficulty_scaling),
-                'gold_reward': int(10 * difficulty_scaling),
+                'exp_reward': int(30 * difficulty_scaling),
+                'gold_reward': int(15 * difficulty_scaling),
                 'ai_type': 'basic'
             },
             'strong': {
                 'name': '精英敌人',
                 'level': 3,
-                'max_hp': int(100 * difficulty_scaling),
-                'attack': int(10 * difficulty_scaling),
-                'defense': int(5 * difficulty_scaling),
+                'max_hp': int(500 * difficulty_scaling),
+                'attack': int(15 * difficulty_scaling),
+                'defense': int(8 * difficulty_scaling),
                 'speed': 2.5,
-                'exp_reward': int(50 * difficulty_scaling),
-                'gold_reward': int(30 * difficulty_scaling),
+                'exp_reward': int(80 * difficulty_scaling),
+                'gold_reward': int(50 * difficulty_scaling),
                 'ai_type': 'aggressive'
             },
             'boss': {
                 'name': self._get_boss_name(),
                 'level': level_num,
-                'max_hp': int(300 * difficulty_scaling),
-                'attack': int(20 * difficulty_scaling),
-                'defense': int(10 * difficulty_scaling),
+                'max_hp': int(1500 * difficulty_scaling),
+                'attack': int(30 * difficulty_scaling),
+                'defense': int(15 * difficulty_scaling),
                 'speed': 1.5,
-                'exp_reward': int(200 * difficulty_scaling),
-                'gold_reward': int(100 * difficulty_scaling),
+                'exp_reward': int(300 * difficulty_scaling),
+                'gold_reward': int(200 * difficulty_scaling),
                 'ai_type': 'boss',
                 'is_boss': True
             }

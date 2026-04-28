@@ -223,7 +223,6 @@ class GameScene(Scene):
         self.current_level_data = self._get_current_level_data()
         self.level = Level(self.current_level_data)
         self.enemies = pygame.sprite.Group()
-        self._spawn_enemies()
         
         self.hud = HUD(self.player, SCREEN_WIDTH, SCREEN_HEIGHT)
         
@@ -248,6 +247,38 @@ class GameScene(Scene):
         self.show_proceed_hint = False
         self.proceed_hint_timer = 0
         self.proceed_hint_duration = 180
+        
+        self.current_wave = 1
+        self.total_waves = 3
+        self.wave_configs = []
+        self._init_wave_configs()
+        
+        self._spawn_wave(1)
+        
+        self.move_right_count = 0
+        self.move_right_needed = 3
+        self.last_player_x = self.player.rect.x
+        self.player_start_x = self.player.rect.x
+        self.move_threshold = 300
+        self.wave_complete_x = [
+            self.player_start_x + self.move_threshold,
+            self.player_start_x + self.move_threshold * 2,
+            self.player_start_x + self.move_threshold * 3,
+        ]
+        
+        self.portal_visible = False
+        self.all_waves_complete = False
+        self.wave_complete = [False, False, False]
+        
+        self.show_move_hint = True
+        self.move_hint_timer = 0
+        self.move_hint_displayed = [False, False, False]
+        self.wave_spawned = [True, False, False]
+        
+        self.wave_announce_timer = 0
+        self.wave_announce_duration = 120
+        self.show_wave_announce = True
+        self.current_announce_wave = 1
     
     def _get_current_level_data(self) -> dict:
         levels = self.db.get_levels()
@@ -261,12 +292,98 @@ class GameScene(Scene):
         
         return levels[0] if levels else {}
     
-    def _spawn_enemies(self):
-        for i, spawn in enumerate(self.level.enemy_spawns):
-            enemy_data = self.level.get_enemy_data(i)
-            enemy = Enemy(spawn['x'], spawn['y'], enemy_data)
+    def _init_wave_configs(self):
+        level_num = self.current_level_data.get('level_number', 1)
+        total_spawns = len(self.level.enemy_spawns)
+        
+        if total_spawns == 0:
+            self.wave_configs = [
+                {'type': 'basic', 'x': 400, 'y': 540},
+            ] * 3
+            return
+        
+        wave1_count = max(1, total_spawns // 3)
+        wave2_count = max(1, total_spawns // 3)
+        wave3_count = max(1, total_spawns - wave1_count - wave2_count)
+        
+        self.wave_configs = []
+        
+        for i in range(total_spawns):
+            if i < wave1_count:
+                wave = 1
+            elif i < wave1_count + wave2_count:
+                wave = 2
+            else:
+                wave = 3
+            
+            if i < len(self.level.enemy_spawns):
+                spawn = self.level.enemy_spawns[i]
+                self.wave_configs.append({
+                    'wave': wave,
+                    'x': spawn['x'],
+                    'y': spawn['y'],
+                    'type': spawn.get('type', 'basic'),
+                    'spawn_index': i
+                })
+            else:
+                base_x = 400 + i * 150
+                enemy_type = 'basic'
+                if wave == 2 and i % 2 == 0:
+                    enemy_type = 'strong'
+                elif wave == 3:
+                    enemy_type = 'strong' if i % 2 == 0 else 'basic'
+                
+                self.wave_configs.append({
+                    'wave': wave,
+                    'x': min(base_x, 1600),
+                    'y': 540,
+                    'type': enemy_type,
+                    'spawn_index': i
+                })
+    
+    def _spawn_wave(self, wave_number: int):
+        wave_spawns = [c for c in self.wave_configs if c['wave'] == wave_number]
+        
+        for config in wave_spawns:
+            spawn_index = config['spawn_index']
+            x = config['x']
+            y = config['y']
+            
+            if spawn_index < len(self.level.enemy_spawns):
+                enemy_data = self.level.get_enemy_data(spawn_index)
+            else:
+                enemy_types = {
+                    'basic': {
+                        'name': '小兵', 'level': 1, 'max_hp': 200,
+                        'attack': 8, 'defense': 4, 'speed': 2,
+                        'exp_reward': 30, 'gold_reward': 15, 'ai_type': 'basic'
+                    },
+                    'strong': {
+                        'name': '精英敌人', 'level': 3, 'max_hp': 500,
+                        'attack': 15, 'defense': 8, 'speed': 2.5,
+                        'exp_reward': 80, 'gold_reward': 50, 'ai_type': 'aggressive'
+                    }
+                }
+                enemy_type = config.get('type', 'basic')
+                enemy_data = enemy_types.get(enemy_type, enemy_types['basic']).copy()
+                
+                level_num = self.current_level_data.get('level_number', 1)
+                difficulty_scaling = 1.0 + (level_num - 1) * 0.25
+                enemy_data['max_hp'] = int(enemy_data['max_hp'] * difficulty_scaling)
+                enemy_data['attack'] = int(enemy_data['attack'] * difficulty_scaling)
+                enemy_data['defense'] = int(enemy_data['defense'] * difficulty_scaling)
+                enemy_data['level'] = max(enemy_data['level'], level_num)
+            
+            enemy = Enemy(x, y, enemy_data)
             enemy.set_target(self.player)
             self.enemies.add(enemy)
+        
+        self.wave_spawned[wave_number - 1] = True
+        self.current_wave = wave_number
+        
+        self.show_wave_announce = True
+        self.wave_announce_timer = self.wave_announce_duration
+        self.current_announce_wave = wave_number
     
     def handle_events(self, events):
         for event in events:
@@ -392,21 +509,64 @@ class GameScene(Scene):
             self.is_game_over = True
             self.next_scene = "game_over"
         
+        self._update_wave_logic()
+        
+        if self.wave_announce_timer > 0:
+            self.wave_announce_timer -= 1
+            if self.wave_announce_timer <= 0:
+                self.show_wave_announce = False
+        
+        self.drop_notification.update()
+    
+    def _update_wave_logic(self):
+        current_player_x = self.player.rect.x
         alive_enemies = [e for e in self.enemies if not e.is_dead]
-        if len(alive_enemies) == 0 and len(self.enemies) > 0:
-            if not self.show_proceed_hint:
+        
+        for wave_idx in range(self.total_waves):
+            if self.wave_spawned[wave_idx] and not self.wave_complete[wave_idx]:
+                wave_enemies = [c for c in self.wave_configs if c['wave'] == wave_idx + 1]
+                if len(wave_enemies) > 0:
+                    wave_enemy_count = len(wave_enemies)
+                    current_alive = len(alive_enemies)
+                    
+                    if wave_idx == self.current_wave - 1 and current_alive == 0:
+                        total_spawned = sum([len([c for c in self.wave_configs if c['wave'] == w + 1]) 
+                                           for w in range(wave_idx + 1)])
+                        current_dead = len([e for e in self.enemies if e.is_dead])
+                        
+                        if current_dead >= total_spawned:
+                            self.wave_complete[wave_idx] = True
+                            
+                            if wave_idx < self.total_waves - 1:
+                                self.show_move_hint = True
+                                self.move_hint_displayed[wave_idx] = False
+        
+        for wave_idx in range(self.total_waves - 1):
+            if self.wave_complete[wave_idx] and not self.wave_spawned[wave_idx + 1]:
+                threshold_x = self.player_start_x + self.move_threshold * (wave_idx + 1)
+                
+                if current_player_x >= threshold_x and not self.move_hint_displayed[wave_idx]:
+                    self._spawn_wave(wave_idx + 2)
+                    self.move_hint_displayed[wave_idx] = True
+                    self.move_right_count += 1
+        
+        if all(self.wave_complete):
+            if not self.all_waves_complete:
+                self.all_waves_complete = True
+                self.portal_visible = True
                 self.show_proceed_hint = True
                 self.proceed_hint_timer = self.proceed_hint_duration
+        
+        if self.portal_visible:
+            if self.level.check_goal(self.player):
+                self._complete_level()
         
         if self.show_proceed_hint:
             self.proceed_hint_timer -= 1
             if self.proceed_hint_timer <= 0:
                 self.proceed_hint_timer = self.proceed_hint_duration
         
-        if self.level.check_goal(self.player) and len(alive_enemies) == 0:
-            self._complete_level()
-        
-        self.drop_notification.update()
+        self.last_player_x = current_player_x
     
     def _check_collisions(self):
         for enemy in self.enemies:
@@ -565,19 +725,102 @@ class GameScene(Scene):
         
         self.drop_notification.draw(surface)
         
+        self._draw_wave_indicator(surface)
+        
+        self._draw_move_hint(surface)
+        
         self._draw_proceed_hint(surface)
+        
+        self._draw_wave_announce(surface)
+    
+    def _draw_wave_indicator(self, surface):
+        indicator_font = font_manager.get_font(28)
+        
+        wave_text = f"波次: {self.current_wave}/{self.total_waves}"
+        wave_surface = indicator_font.render(wave_text, True, (255, 255, 255))
+        
+        move_count_text = f"移动次数: {self.move_right_count}/{self.move_right_needed}"
+        move_count_surface = indicator_font.render(move_count_text, True, (200, 200, 200))
+        
+        total_width = max(wave_surface.get_width(), move_count_surface.get_width()) + 40
+        total_height = wave_surface.get_height() + move_count_surface.get_height() + 20
+        
+        bg_surface = pygame.Surface((total_width, total_height), pygame.SRCALPHA)
+        pygame.draw.rect(bg_surface, (20, 20, 40, 220), (0, 0, total_width, total_height), border_radius=8)
+        pygame.draw.rect(bg_surface, (100, 150, 255, 150), (0, 0, total_width, total_height), 2, border_radius=8)
+        
+        surface.blit(bg_surface, (15, 80))
+        surface.blit(wave_surface, (30, 88))
+        surface.blit(move_count_surface, (30, 88 + wave_surface.get_height() + 5))
+        
+        wave_status_y = 88 + total_height + 10
+        status_font = font_manager.get_font(20)
+        for i in range(self.total_waves):
+            status_x = 15 + i * 100
+            if self.wave_complete[i]:
+                color = (0, 255, 0)
+                status_text = "✓ 已完成"
+            elif self.wave_spawned[i]:
+                color = (255, 200, 0)
+                status_text = "● 进行中"
+            else:
+                color = (100, 100, 100)
+                status_text = "○ 未开始"
+            
+            status_surface = status_font.render(f"波次{i+1}: {status_text}", True, color)
+            surface.blit(status_surface, (status_x, wave_status_y))
+    
+    def _draw_move_hint(self, surface):
+        should_show = False
+        hint_text = ""
+        
+        for wave_idx in range(self.total_waves - 1):
+            if self.wave_complete[wave_idx] and not self.wave_spawned[wave_idx + 1]:
+                if not self.move_hint_displayed[wave_idx]:
+                    should_show = True
+                    hint_text = f"按 → 向右移动以触发第 {wave_idx + 2} 波敌人！"
+                    break
+        
+        if not should_show:
+            return
+        
+        alpha = 180 + int(75 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.006)))
+        
+        hint_font = font_manager.get_font(32)
+        hint_surface = hint_font.render(hint_text, True, (100, 255, 150))
+        hint_surface.set_alpha(alpha)
+        hint_rect = hint_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=200)
+        
+        arrow_font = font_manager.get_font(48)
+        arrow_text = "→ → →"
+        arrow_surface = arrow_font.render(arrow_text, True, (255, 255, 100))
+        arrow_surface.set_alpha(alpha)
+        arrow_rect = arrow_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=245)
+        
+        bg_width = max(hint_rect.width, arrow_rect.width) + 60
+        bg_height = hint_rect.height + arrow_rect.height + 40
+        bg_surface = pygame.Surface((bg_width, bg_height), pygame.SRCALPHA)
+        
+        hint_bg_y = hint_rect.y - 15
+        pygame.draw.rect(bg_surface, (30, 60, 30, 200), (0, 0, bg_width, bg_height), border_radius=15)
+        pygame.draw.rect(bg_surface, (100, 255, 150, 180), (0, 0, bg_width, bg_height), 3, border_radius=15)
+        bg_surface.set_alpha(alpha)
+        
+        surface.blit(bg_surface, (hint_rect.x - 30, hint_bg_y))
+        surface.blit(hint_surface, hint_rect)
+        surface.blit(arrow_surface, arrow_rect)
     
     def _draw_proceed_hint(self, surface):
-        if not self.show_proceed_hint:
+        if not self.show_proceed_hint or not self.portal_visible:
             return
         
         alpha = 180 + int(75 * (0.5 + 0.5 * math.sin(pygame.time.get_ticks() * 0.005)))
         
         hint_font = font_manager.get_font(36)
-        hint_text = "所有敌人已清除！前往目标点继续前进 →"
+        hint_text = "所有敌人已清除！前往传送门继续 →"
         hint_surface = hint_font.render(hint_text, True, (255, 215, 0))
         hint_surface.set_alpha(alpha)
-        hint_rect = hint_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=120)
+        hint_rect = hint_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=150)
         
         bg_rect = hint_rect.inflate(40, 20)
         bg_surface = pygame.Surface((bg_rect.width, bg_rect.height), pygame.SRCALPHA)
@@ -587,6 +830,42 @@ class GameScene(Scene):
         surface.blit(bg_surface, bg_rect)
         
         surface.blit(hint_surface, hint_rect)
+    
+    def _draw_wave_announce(self, surface):
+        if not self.show_wave_announce or self.wave_announce_timer <= 0:
+            return
+        
+        alpha = int(255 * (self.wave_announce_timer / self.wave_announce_duration))
+        
+        title_font = font_manager.get_font(64)
+        title_text = f"第 {self.current_announce_wave} 波"
+        title_surface = title_font.render(title_text, True, (255, 100, 100))
+        title_surface.set_alpha(alpha)
+        title_rect = title_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=200)
+        
+        wave_enemies = [c for c in self.wave_configs if c['wave'] == self.current_announce_wave]
+        enemy_count = len(wave_enemies)
+        
+        count_font = font_manager.get_font(32)
+        count_text = f"敌人数量: {enemy_count}"
+        count_surface = count_font.render(count_text, True, (255, 200, 200))
+        count_surface.set_alpha(alpha)
+        count_rect = count_surface.get_rect(centerx=SCREEN_WIDTH // 2, y=280)
+        
+        max_width = max(title_rect.width, count_rect.width) + 100
+        total_height = title_rect.height + count_rect.height + 60
+        bg_surface = pygame.Surface((max_width, total_height), pygame.SRCALPHA)
+        
+        pygame.draw.rect(bg_surface, (60, 20, 20, 180), (0, 0, max_width, total_height), border_radius=20)
+        pygame.draw.rect(bg_surface, (255, 100, 100, 200), (0, 0, max_width, total_height), 4, border_radius=20)
+        bg_surface.set_alpha(alpha)
+        
+        bg_x = SCREEN_WIDTH // 2 - max_width // 2
+        bg_y = title_rect.y - 25
+        surface.blit(bg_surface, (bg_x, bg_y))
+        
+        surface.blit(title_surface, title_rect)
+        surface.blit(count_surface, count_rect)
 
 
 class PauseScene(Scene):
