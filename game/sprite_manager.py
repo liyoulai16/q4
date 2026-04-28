@@ -1847,6 +1847,9 @@ class SpriteManager:
                     layer_width = int((45 - layer * 12) * tree_scale)
                     layer_height = int((35 - layer * 5) * tree_scale)
                     
+                    layer_width = max(layer_width, 8)
+                    layer_height = max(layer_height, 5)
+                    
                     current_color = tree_dark_color if layer % 2 == 0 else tree_base_color
                     if layer == crown_layers - 1:
                         current_color = (tree_base_color[0] + 10, 
@@ -1859,17 +1862,23 @@ class SpriteManager:
                         (tree_x + layer_width // 2, layer_y),
                     ])
                     
-                    highlight_color = (current_color[0] + 15, 
-                                      current_color[1] + 20, 
-                                      current_color[2] + 5, 
-                                      100)
-                    highlight_surface = pygame.Surface((layer_width, layer_height), pygame.SRCALPHA)
-                    pygame.draw.polygon(highlight_surface, highlight_color, [
-                        (layer_width // 2, 0),
-                        (layer_width // 2 - 10, layer_height // 2),
-                        (layer_width // 2 + 5, layer_height // 2),
-                    ])
-                    surface.blit(highlight_surface, (tree_x - layer_width // 2, layer_y - layer_height))
+                    if layer_width > 10 and layer_height > 5:
+                        highlight_color = (current_color[0] + 15, 
+                                          current_color[1] + 20, 
+                                          current_color[2] + 5, 
+                                          100)
+                        highlight_surface = pygame.Surface((layer_width, layer_height), pygame.SRCALPHA)
+                        
+                        hx1 = max(layer_width // 2 - 10, 2)
+                        hx2 = min(layer_width // 2 + 5, layer_width - 2)
+                        hy = layer_height // 2
+                        
+                        pygame.draw.polygon(highlight_surface, highlight_color, [
+                            (layer_width // 2, 0),
+                            (hx1, hy),
+                            (hx2, hy),
+                        ])
+                        surface.blit(highlight_surface, (tree_x - layer_width // 2, layer_y - layer_height))
         
         if time_of_day == "day":
             bird_count = 3
