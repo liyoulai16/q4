@@ -598,8 +598,8 @@ class PauseScene(Scene):
         center_x = SCREEN_WIDTH // 2
         button_width = 250
         button_height = 60
-        start_y = 220
-        button_spacing = 65
+        start_y = 250
+        button_spacing = 70
         
         self.resume_button = Button(
             center_x - button_width // 2, start_y,
@@ -613,34 +613,25 @@ class PauseScene(Scene):
             callback=self.show_inventory
         )
         
-        self.shop_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 2,
-            button_width, button_height, "商店",
-            callback=self.show_shop
-        )
-        
         self.skill_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 3,
+            center_x - button_width // 2, start_y + button_spacing * 2,
             button_width, button_height, "技能列表",
             callback=self.show_skills
         )
         
         self.menu_button = Button(
-            center_x - button_width // 2, start_y + button_spacing * 4,
+            center_x - button_width // 2, start_y + button_spacing * 3,
             button_width, button_height, "返回主菜单",
             callback=self.return_to_menu
         )
         
-        self.buttons = [self.resume_button, self.inventory_button, self.shop_button, self.skill_button, self.menu_button]
+        self.buttons = [self.resume_button, self.inventory_button, self.skill_button, self.menu_button]
     
     def resume_game(self):
         self.next_scene = "game"
     
     def show_inventory(self):
         self.next_scene = "inventory"
-    
-    def show_shop(self):
-        self.next_scene = "shop"
     
     def show_skills(self):
         self.next_scene = "skill_menu"
@@ -666,7 +657,7 @@ class PauseScene(Scene):
         
         title_text = "游戏暂停"
         title_surface = self.title_font.render(title_text, True, WHITE)
-        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 160))
+        title_rect = title_surface.get_rect(center=(SCREEN_WIDTH // 2, 200))
         surface.blit(title_surface, title_rect)
         
         for button in self.buttons:
@@ -1553,6 +1544,11 @@ class LevelSelectScene(Scene):
             callback=self.go_back
         )
         
+        self.shop_button = Button(
+            560, 50, 120, 40, "商店",
+            callback=self.go_shop
+        )
+        
         self.storage_button = Button(
             710, 50, 120, 40, "仓库",
             callback=self.go_storage
@@ -1685,6 +1681,9 @@ class LevelSelectScene(Scene):
     def go_back(self):
         self.next_scene = "main_menu"
     
+    def go_shop(self):
+        self.next_scene = "shop"
+    
     def go_storage(self):
         self.next_scene = "storage"
     
@@ -1693,6 +1692,7 @@ class LevelSelectScene(Scene):
         
         for event in events:
             self.back_button.handle_event(event, mouse_pos)
+            self.shop_button.handle_event(event, mouse_pos)
             self.storage_button.handle_event(event, mouse_pos)
             
             if event.type == pygame.MOUSEBUTTONDOWN:
@@ -1794,6 +1794,7 @@ class LevelSelectScene(Scene):
         self._draw_map_controls(surface)
         
         self.back_button.draw(surface)
+        self.shop_button.draw(surface)
         self.storage_button.draw(surface)
         
         self._draw_chapter_info(surface)
@@ -2255,8 +2256,15 @@ class ShopScene(Scene):
         
         self.scroll_offset = 0
         self.max_scroll = 0
-        self.item_height = 70
-        self.items_per_page = 6
+        self.item_height = 85
+        self.items_per_page = 7
+        
+        self.list_x = 50
+        self.list_y = 120
+        self.list_width = 680
+        
+        self.info_x = 770
+        self.info_width = 460
         
         self.message = ""
         self.message_timer = 0
@@ -2285,7 +2293,7 @@ class ShopScene(Scene):
             self.max_scroll = 0
     
     def go_back(self):
-        self.next_scene = "pause"
+        self.next_scene = "level_select"
     
     def buy_selected_item(self):
         if not self.selected_item or not self.player_data:
@@ -2416,45 +2424,61 @@ class ShopScene(Scene):
         gold_surface = font_manager.get_font(24).render(gold_text, True, GOLD)
         surface.blit(gold_surface, (80, 80))
         
-        list_x = 80
-        list_y = 120
-        list_width = 400
         list_height = self.items_per_page * self.item_height
         
-        pygame.draw.rect(surface, (35, 35, 50), (list_x, list_y, list_width, list_height))
-        pygame.draw.rect(surface, WHITE, (list_x, list_y, list_width, list_height), 2)
+        pygame.draw.rect(surface, (35, 35, 50), (self.list_x, self.list_y, self.list_width, list_height))
+        pygame.draw.rect(surface, WHITE, (self.list_x, self.list_y, self.list_width, list_height), 2)
+        
+        icon_size = 65
+        icon_margin = 10
         
         for i, item in enumerate(self.shop_items):
-            item_top = list_y + i * self.item_height - self.scroll_offset
+            item_top = self.list_y + i * self.item_height - self.scroll_offset
             
-            if item_top < list_y - self.item_height or item_top > list_y + list_height:
+            if item_top < self.list_y - self.item_height or item_top > self.list_y + list_height:
                 continue
             
             item_bg_color = (45, 45, 60) if i != self.selected_index else (80, 80, 120)
             pygame.draw.rect(surface, item_bg_color, 
-                           (list_x + 5, item_top + 2, list_width - 10, self.item_height - 4))
+                           (self.list_x + 3, item_top + 2, self.list_width - 6, self.item_height - 4))
             
             rarity_color = self._get_rarity_color(item.get('rarity', 'common'))
             pygame.draw.rect(surface, rarity_color,
-                           (list_x + 5, item_top + 2, list_width - 10, self.item_height - 4), 2)
+                           (self.list_x + 3, item_top + 2, self.list_width - 6, self.item_height - 4), 2)
             
-            name_surface = font_manager.get_font(20).render(item['name'], True, rarity_color)
-            surface.blit(name_surface, (list_x + 15, item_top + 10))
+            icon_x = self.list_x + icon_margin
+            icon_y = item_top + (self.item_height - icon_size) // 2
+            icon_bg_rect = (icon_x, icon_y, icon_size, icon_size)
+            pygame.draw.rect(surface, (30, 30, 45), icon_bg_rect)
+            pygame.draw.rect(surface, rarity_color, icon_bg_rect, 1)
+            
+            self._draw_item_icon(surface, item, icon_x, icon_y, icon_size)
+            
+            text_x = icon_x + icon_size + 15
+            
+            name_surface = font_manager.get_font(22).render(item['name'], True, rarity_color)
+            surface.blit(name_surface, (text_x, item_top + 12))
             
             type_text = self._get_item_type_text(item)
             type_surface = self.small_font.render(type_text, True, GRAY)
-            surface.blit(type_surface, (list_x + 15, item_top + 35))
+            surface.blit(type_surface, (text_x, item_top + 40))
             
-            price_text = f"价格: {item.get('buy_price', 0)} 金币"
-            price_surface = font_manager.get_font(18).render(price_text, True, (255, 215, 0))
-            price_rect = price_surface.get_rect(right=list_x + list_width - 15)
-            surface.blit(price_surface, (price_rect.x, item_top + 15))
+            desc_text = item.get('description', '')[:35]
+            if len(desc_text) >= 35:
+                desc_text = desc_text[:32] + "..."
+            desc_surface = self.small_font.render(desc_text, True, LIGHT_GRAY)
+            surface.blit(desc_surface, (text_x, item_top + 58))
+            
+            price_text = f"{item.get('buy_price', 0)} 金币"
+            price_surface = font_manager.get_font(20).render(price_text, True, (255, 215, 0))
+            price_rect = price_surface.get_rect(right=self.list_x + self.list_width - 15)
+            surface.blit(price_surface, (price_rect.x, item_top + (self.item_height - 25) // 2))
         
         self._draw_item_details(surface)
         
         if self.max_scroll > 0:
-            scroll_x = list_x + list_width + 5
-            scroll_y = list_y
+            scroll_x = self.list_x + self.list_width + 5
+            scroll_y = self.list_y
             scroll_w = 15
             scroll_h = list_height
             
@@ -2483,79 +2507,96 @@ class ShopScene(Scene):
             return
         
         item = self.selected_item
-        info_x = 580
-        info_y = 120
-        info_width = 350
-        info_height = 380
+        info_height = 545
         
-        pygame.draw.rect(surface, (30, 30, 45), (info_x, info_y, info_width, info_height))
+        pygame.draw.rect(surface, (30, 30, 45), (self.info_x, self.list_y, self.info_width, info_height))
         pygame.draw.rect(surface, self._get_rarity_color(item.get('rarity', 'common')),
-                        (info_x, info_y, info_width, info_height), 2)
+                        (self.info_x, self.list_y, self.info_width, info_height), 2)
         
         y_offset = 15
         
+        icon_size = 90
+        icon_x = self.info_x + (self.info_width - icon_size) // 2
+        icon_y = self.list_y + y_offset
+        
+        icon_bg_rect = (icon_x, icon_y, icon_size, icon_size)
+        pygame.draw.rect(surface, (40, 40, 55), icon_bg_rect)
+        pygame.draw.rect(surface, self._get_rarity_color(item.get('rarity', 'common')), icon_bg_rect, 2)
+        
+        self._draw_item_icon(surface, item, icon_x, icon_y, icon_size)
+        
+        y_offset += icon_size + 20
+        
         rarity_color = self._get_rarity_color(item.get('rarity', 'common'))
         name_surface = font_manager.get_font(28).render(item['name'], True, rarity_color)
-        surface.blit(name_surface, (info_x + 15, info_y + y_offset))
-        y_offset += 40
+        name_rect = name_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + y_offset))
+        surface.blit(name_surface, name_rect)
+        y_offset += 35
         
         rarity_text = self._get_rarity_text(item.get('rarity', 'common'))
         rarity_surface = self.info_font.render(rarity_text, True, rarity_color)
-        surface.blit(rarity_surface, (info_x + 15, info_y + y_offset))
+        rarity_rect = rarity_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + y_offset))
+        surface.blit(rarity_surface, rarity_rect)
         y_offset += 30
         
-        desc_lines = self._wrap_text(item.get('description', ''), info_width - 30)
+        type_text = self._get_item_type_text(item)
+        type_surface = self.info_font.render(type_text, True, LIGHT_GRAY)
+        type_rect = type_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + y_offset))
+        surface.blit(type_surface, type_rect)
+        y_offset += 25
+        
+        desc_lines = self._wrap_text(item.get('description', ''), self.info_width - 40)
         for line in desc_lines:
             desc_surface = self.small_font.render(line, True, LIGHT_GRAY)
-            surface.blit(desc_surface, (info_x + 15, info_y + y_offset))
+            desc_rect = desc_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + y_offset))
+            surface.blit(desc_surface, desc_rect)
             y_offset += 22
         
         y_offset += 10
-        pygame.draw.line(surface, (80, 80, 100), (info_x + 15, info_y + y_offset),
-                        (info_x + info_width - 15, info_y + y_offset), 1)
-        y_offset += 15
+        pygame.draw.line(surface, (80, 80, 100), (self.info_x + 20, self.list_y + y_offset),
+                        (self.info_x + self.info_width - 20, self.list_y + y_offset), 1)
+        y_offset += 20
         
         if item.get('item_type') == 'equipment':
             stats_y = y_offset
-            if item.get('attack_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"攻击: +{item['attack_bonus']}", True, (255, 150, 100))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
-            if item.get('defense_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"防御: +{item['defense_bonus']}", True, (150, 200, 255))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
-            if item.get('hp_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"生命: +{item['hp_bonus']}", True, (150, 255, 150))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
-            if item.get('mp_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"魔法: +{item['mp_bonus']}", True, (200, 150, 255))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
-            if item.get('speed_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"速度: +{item['speed_bonus']}", True, (255, 255, 150))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
-            if item.get('critical_bonus', 0) > 0:
-                stat_surface = self.info_font.render(f"暴击: +{int(item['critical_bonus'] * 100)}%", True, (255, 180, 220))
-                surface.blit(stat_surface, (info_x + 15, info_y + stats_y))
-                stats_y += 25
+            
+            stats = [
+                ('攻击', item.get('attack_bonus', 0), (255, 150, 100)),
+                ('防御', item.get('defense_bonus', 0), (150, 200, 255)),
+                ('生命', item.get('hp_bonus', 0), (150, 255, 150)),
+                ('魔法', item.get('mp_bonus', 0), (200, 150, 255)),
+                ('速度', item.get('speed_bonus', 0), (255, 255, 150)),
+                ('暴击', item.get('critical_bonus', 0), (255, 180, 220)),
+            ]
+            
+            for name, value, color in stats:
+                if value > 0:
+                    if name == '暴击':
+                        stat_text = f"{name}: +{int(value * 100)}%"
+                    else:
+                        stat_text = f"{name}: +{value}"
+                    stat_surface = self.info_font.render(stat_text, True, color)
+                    stat_rect = stat_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + stats_y))
+                    surface.blit(stat_surface, stat_rect)
+                    stats_y += 28
             
             if item.get('level_requirement', 1) > 1:
                 req_color = (100, 255, 100) if self.player_data.get('level', 1) >= item.get('level_requirement', 1) else (255, 100, 100)
                 req_surface = self.small_font.render(f"需要等级: {item['level_requirement']}", True, req_color)
-                surface.blit(req_surface, (info_x + 15, info_y + stats_y))
+                req_rect = req_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + stats_y))
+                surface.blit(req_surface, req_rect)
         
         elif item.get('item_type') == 'consumable':
             effect_text = f"效果: {self._get_effect_text(item)}"
             effect_surface = self.info_font.render(effect_text, True, (180, 255, 180))
-            surface.blit(effect_surface, (info_x + 15, info_y + y_offset))
+            effect_rect = effect_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + y_offset))
+            surface.blit(effect_surface, effect_rect)
         
-        buy_y = info_y + info_height - 50
+        buy_y = self.list_y + info_height - 50
         buy_text = f"购买价格: {item.get('buy_price', 0)} 金币"
         buy_surface = font_manager.get_font(22).render(buy_text, True, GOLD)
-        surface.blit(buy_surface, (info_x + 15, info_y + buy_y))
+        buy_rect = buy_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + buy_y))
+        surface.blit(buy_surface, buy_rect)
         
         current_gold = self.player_data.get('gold', 0)
         buy_price = item.get('buy_price', 0)
@@ -2564,8 +2605,8 @@ class ShopScene(Scene):
         afford_color = (100, 255, 100) if can_afford else (255, 100, 100)
         afford_text = "可购买" if can_afford else "金币不足"
         afford_surface = self.info_font.render(afford_text, True, afford_color)
-        afford_rect = afford_surface.get_rect(right=info_x + info_width - 15)
-        surface.blit(afford_surface, (afford_rect.x, info_y + buy_y + 5))
+        afford_rect = afford_surface.get_rect(center=(self.info_x + self.info_width // 2, self.list_y + buy_y + 25))
+        surface.blit(afford_surface, afford_rect)
     
     def _get_rarity_color(self, rarity: str):
         rarity_colors = {
@@ -2615,6 +2656,227 @@ class ShopScene(Scene):
             return f"恢复 {effect_value} 点魔法值"
         else:
             return f"{effect_type} +{effect_value}"
+    
+    def _draw_item_icon(self, surface, item, x: int, y: int, size: int):
+        item_type = item.get('item_type', 'material')
+        slot_type = item.get('slot_type', '')
+        
+        if item_type == 'equipment':
+            if slot_type == 'weapon':
+                self._draw_weapon_icon(surface, x, y, size)
+            elif slot_type == 'armor':
+                self._draw_armor_icon(surface, x, y, size)
+            elif slot_type == 'helmet':
+                self._draw_helmet_icon(surface, x, y, size)
+            elif slot_type == 'boots':
+                self._draw_boots_icon(surface, x, y, size)
+            elif slot_type == 'accessory':
+                self._draw_accessory_icon(surface, x, y, size)
+            else:
+                self._draw_default_item_icon(surface, x, y, size)
+        elif item_type == 'consumable':
+            effect_type = item.get('effect_type', '')
+            if 'hp' in effect_type.lower() or 'heal' in effect_type.lower():
+                self._draw_potion_icon(surface, x, y, size, 'red')
+            elif 'mp' in effect_type.lower() or 'magic' in effect_type.lower():
+                self._draw_potion_icon(surface, x, y, size, 'blue')
+            else:
+                self._draw_potion_icon(surface, x, y, size, 'green')
+        elif item_type == 'material':
+            self._draw_material_icon(surface, x, y, size, item.get('rarity', 'common'))
+        else:
+            self._draw_default_item_icon(surface, x, y, size)
+    
+    def _draw_weapon_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        pygame.draw.rect(surface, (80, 50, 30), (cx - s, cy + s, s * 2, s * 2))
+        pygame.draw.rect(surface, (100, 70, 50), (cx - s + 2, cy + s + 2, s * 2 - 4, s * 2 - 4))
+        
+        pygame.draw.rect(surface, (180, 160, 140), (cx - s // 2, cy - s * 3, s, s * 4))
+        pygame.draw.rect(surface, (200, 180, 160), (cx - s // 2 + 1, cy - s * 3 + 1, s - 2, s * 4 - 2))
+        
+        pygame.draw.rect(surface, (120, 100, 80), (cx - s * 1.5, cy - s // 2, s * 3, s))
+        
+        pygame.draw.polygon(surface, (200, 190, 170), [
+            (cx, cy - s * 4),
+            (cx - s // 2, cy - s * 3),
+            (cx + s // 2, cy - s * 3),
+        ])
+        
+        pygame.draw.line(surface, (255, 255, 255), (cx - s // 2 + 1, cy - s * 2), (cx - s // 2 + 1, cy - s), 1)
+    
+    def _draw_armor_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        pygame.draw.polygon(surface, (100, 80, 60), [
+            (cx - s * 2, cy - s * 2),
+            (cx + s * 2, cy - s * 2),
+            (cx + s * 2, cy + s * 2),
+            (cx, cy + s * 3),
+            (cx - s * 2, cy + s * 2),
+        ])
+        
+        pygame.draw.polygon(surface, (130, 110, 90), [
+            (cx - s * 1.8, cy - s * 1.8),
+            (cx + s * 1.8, cy - s * 1.8),
+            (cx + s * 1.8, cy + s * 1.8),
+            (cx, cy + s * 2.8),
+            (cx - s * 1.8, cy + s * 1.8),
+        ])
+        
+        pygame.draw.rect(surface, (80, 60, 40), (cx - s, cy - s, s * 2, s * 2))
+        pygame.draw.rect(surface, (90, 70, 50), (cx - s + 2, cy - s + 2, s * 2 - 4, s * 2 - 4))
+        
+        pygame.draw.line(surface, (150, 130, 110), (cx - s * 1.8, cy), (cx - s, cy), 2)
+        pygame.draw.line(surface, (150, 130, 110), (cx + s, cy), (cx + s * 1.8, cy), 2)
+    
+    def _draw_helmet_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        pygame.draw.ellipse(surface, (100, 80, 60), (cx - s * 2, cy - s * 2.5, s * 4, s * 4))
+        pygame.draw.ellipse(surface, (130, 110, 90), (cx - s * 1.8, cy - s * 2.3, s * 3.6, s * 3.6))
+        
+        pygame.draw.ellipse(surface, (80, 60, 40), (cx - s * 1.5, cy - s, s * 3, s * 2))
+        pygame.draw.ellipse(surface, (70, 50, 30), (cx - s * 1.3, cy - s * 0.8, s * 2.6, s * 1.6))
+        
+        pygame.draw.line(surface, (150, 130, 110), (cx - s * 2, cy - s), (cx - s * 2, cy + s), 2)
+        pygame.draw.line(surface, (150, 130, 110), (cx + s * 2, cy - s), (cx + s * 2, cy + s), 2)
+        
+        pygame.draw.rect(surface, (120, 100, 80), (cx - s * 0.5, cy - s * 3, s, s * 0.5))
+    
+    def _draw_boots_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 7
+        
+        pygame.draw.rect(surface, (100, 70, 40), (cx - s * 2.5, cy - s, s * 2, s * 3))
+        pygame.draw.rect(surface, (120, 90, 60), (cx - s * 2.3, cy - s + 2, s * 1.6, s * 2.6 - 4))
+        
+        pygame.draw.ellipse(surface, (90, 60, 30), (cx - s * 3, cy + s * 1.5, s * 3, s * 1.2))
+        pygame.draw.ellipse(surface, (110, 80, 50), (cx - s * 2.8, cy + s * 1.7, s * 2.6, s * 0.8))
+        
+        pygame.draw.rect(surface, (100, 70, 40), (cx + s * 0.5, cy - s, s * 2, s * 3))
+        pygame.draw.rect(surface, (120, 90, 60), (cx + s * 0.7, cy - s + 2, s * 1.6, s * 2.6 - 4))
+        
+        pygame.draw.ellipse(surface, (90, 60, 30), (cx, cy + s * 1.5, s * 3, s * 1.2))
+        pygame.draw.ellipse(surface, (110, 80, 50), (cx + s * 0.2, cy + s * 1.7, s * 2.6, s * 0.8))
+        
+        pygame.draw.rect(surface, (80, 60, 40), (cx - s * 2.5, cy + s, s * 5, s * 0.5))
+    
+    def _draw_accessory_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        pygame.draw.ellipse(surface, (200, 180, 100), (cx - s * 2.5, cy - s * 2.5, s * 5, s * 5))
+        pygame.draw.ellipse(surface, (220, 200, 130), (cx - s * 2.2, cy - s * 2.2, s * 4.4, s * 4.4))
+        
+        pygame.draw.ellipse(surface, (180, 160, 80), (cx - s * 1.8, cy - s * 1.8, s * 3.6, s * 3.6))
+        pygame.draw.ellipse(surface, (200, 180, 100), (cx - s * 1.5, cy - s * 1.5, s * 3, s * 3))
+        
+        pygame.draw.circle(surface, (255, 215, 0), (cx, cy), s)
+        pygame.draw.circle(surface, (255, 240, 100), (cx, cy), s - 2)
+        
+        pygame.draw.circle(surface, (255, 255, 255), (cx - s // 3, cy - s // 3), s // 3)
+        
+        for i in range(8):
+            angle = i * 45
+            import math
+            rad = math.radians(angle)
+            outer_x = cx + math.cos(rad) * s * 2
+            outer_y = cy + math.sin(rad) * s * 2
+            inner_x = cx + math.cos(rad) * s * 1.6
+            inner_y = cy + math.sin(rad) * s * 1.6
+            pygame.draw.line(surface, (220, 200, 120), (int(inner_x), int(inner_y)), (int(outer_x), int(outer_y)), 2)
+    
+    def _draw_potion_icon(self, surface, x: int, y: int, size: int, color: str):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        colors = {
+            'red': ((180, 50, 50), (220, 80, 80), (255, 100, 100)),
+            'blue': ((50, 80, 180), (80, 120, 220), (100, 150, 255)),
+            'green': ((50, 150, 50), (80, 200, 80), (100, 255, 100)),
+        }
+        dark, mid, light = colors.get(color, colors['red'])
+        
+        pygame.draw.rect(surface, (200, 180, 140), (cx - s, cy - s * 4, s * 2, s))
+        pygame.draw.rect(surface, (180, 160, 120), (cx - s, cy - s * 4, s * 2, s), 2)
+        
+        pygame.draw.rect(surface, (150, 120, 80), (cx - s * 1.2, cy - s * 3.5, s * 2.4, s * 0.5))
+        
+        pygame.draw.ellipse(surface, (100, 80, 50), (cx - s * 1.5, cy - s * 3, s * 3, s * 1.5))
+        pygame.draw.ellipse(surface, (120, 100, 70), (cx - s * 1.3, cy - s * 2.8, s * 2.6, s * 1.1))
+        
+        pygame.draw.ellipse(surface, dark, (cx - s * 2, cy - s * 1.5, s * 4, s * 4.5))
+        pygame.draw.ellipse(surface, mid, (cx - s * 1.7, cy - s * 1.2, s * 3.4, s * 3.9))
+        
+        pygame.draw.ellipse(surface, light, (cx - s, cy - s * 0.8, s * 1.5, s * 2))
+        
+        pygame.draw.ellipse(surface, (255, 255, 255), (cx - s, cy - s * 0.5, s * 0.8, s * 1.2))
+    
+    def _draw_material_icon(self, surface, x: int, y: int, size: int, rarity: str):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        rarity_colors = {
+            'common': ((100, 100, 100), (130, 130, 130), (160, 160, 160)),
+            'uncommon': ((60, 120, 60), (80, 160, 80), (100, 200, 100)),
+            'rare': ((60, 80, 140), (80, 110, 180), (100, 150, 220)),
+            'epic': ((120, 60, 120), (160, 80, 160), (200, 100, 200)),
+            'legendary': ((140, 100, 30), (180, 140, 50), (220, 180, 80)),
+        }
+        dark, mid, light = rarity_colors.get(rarity, rarity_colors['common'])
+        
+        pygame.draw.polygon(surface, mid, [
+            (cx, cy - s * 3),
+            (cx + s * 2.5, cy - s),
+            (cx + s * 1.5, cy + s * 2.5),
+            (cx - s * 1.5, cy + s * 2.5),
+            (cx - s * 2.5, cy - s),
+        ])
+        
+        pygame.draw.polygon(surface, light, [
+            (cx, cy - s * 2.5),
+            (cx + s * 2, cy - s * 0.5),
+            (cx + s * 1.2, cy + s * 2),
+            (cx - s * 1.2, cy + s * 2),
+            (cx - s * 2, cy - s * 0.5),
+        ])
+        
+        pygame.draw.polygon(surface, dark, [
+            (cx - s * 0.5, cy - s * 1.5),
+            (cx + s * 1, cy),
+            (cx + s * 0.5, cy + s),
+            (cx - s, cy + s * 0.5),
+        ])
+        
+        pygame.draw.circle(surface, (255, 255, 255), (cx - s, cy - s), s // 2)
+    
+    def _draw_default_item_icon(self, surface, x: int, y: int, size: int):
+        cx = x + size // 2
+        cy = y + size // 2
+        s = size // 6
+        
+        pygame.draw.rect(surface, (120, 120, 140), (cx - s * 2, cy - s * 2, s * 4, s * 4))
+        pygame.draw.rect(surface, (140, 140, 160), (cx - s * 1.8, cy - s * 1.8, s * 3.6, s * 3.6))
+        
+        pygame.draw.rect(surface, (100, 100, 120), (cx - s * 1.5, cy - s * 1.5, s * 3, s * 3))
+        pygame.draw.rect(surface, (110, 110, 130), (cx - s * 1.3, cy - s * 1.3, s * 2.6, s * 2.6))
+        
+        pygame.draw.rect(surface, (80, 80, 100), (cx - s, cy - s, s * 2, s * 2))
+        
+        pygame.draw.line(surface, (160, 160, 180), (cx - s * 1.5, cy - s * 1.5), (cx - s, cy - s), 1)
+        pygame.draw.line(surface, (160, 160, 180), (cx + s, cy - s), (cx + s * 1.5, cy - s * 1.5), 1)
     
     def _wrap_text(self, text, max_width):
         if not text:
